@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, urlencode
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
 
 from ..extensions import db, sin_acentos
 from ..models import (
@@ -24,14 +25,15 @@ from ..models import (
     PresupuestoItem,
     Proveedor,
     Repuesto,
+    RepuestoMarca,
     Subcategoria,
     VentaItem,
 )
 from ..services import drive, listas
 from ..services.stock import (
-    anular_ingreso, buscar_repuesto, confirmar_ingreso, para_elegir, posibles_duplicados,
-    recalcular_precio_venta, regla_markup, renombrar_proveedor, usos_del_proveedor,
-    registrar_movimiento,
+    anular_ingreso, buscar_repuesto, confirmar_ingreso, hacer_principal, lineas_del_proveedor, para_elegir,
+    posibles_duplicados, recalcular_precio_venta, regla_markup, renombrar_proveedor, repuesto_con_ese_codigo,
+    usos_del_proveedor, registrar_movimiento,
 )
 from ..validaciones import numero_ar
 
@@ -56,6 +58,12 @@ def _distintos(columna):
     return sorted({v for (v,) in db.session.query(columna).distinct() if v}, key=str.lower)
 
 
+def _opciones(columna):
+    """Los valores ya usados en un campo de varios valores ("PALIO / FIORINO"), uno por uno."""
+    sueltos = {x.strip() for (v,) in db.session.query(columna).distinct() if v for x in v.split(" / ")}
+    return sorted((x for x in sueltos if x), key=str.lower)
+
+
 def _proveedores():
     return [p.nombre for p in Proveedor.query.order_by(func.lower(Proveedor.nombre)).all()]
 
@@ -77,6 +85,11 @@ CAMPOS_BUSQUEDA = [
 ]
 
 
+# Lo mismo en las otras marcas del repuesto: tiene que aparecer buscando cualquiera
+CAMPOS_BUSQUEDA_MARCA = [RepuestoMarca.marca, RepuestoMarca.nro_parte, RepuestoMarca.proveedor,
+                         RepuestoMarca.cod_proveedor, RepuestoMarca.nota]
+
+
 def _como(columna, like):
     """Compara ignorando acentos: 'distribucion' encuentra 'Distribución'."""
     return db.func.sin_acentos(columna).ilike(like)
@@ -86,6 +99,8 @@ def _coincide(palabra):
     """La palabra aparece en algún campo del repuesto, en su categoría o subcategoría, o es su número."""
     like = f"%{sin_acentos(palabra)}%"
     condiciones = [_como(c, like) for c in CAMPOS_BUSQUEDA]
+    condiciones.append(Repuesto.id.in_(db.session.query(RepuestoMarca.repuesto_id).filter(
+        or_(*[_como(c, like) for c in CAMPOS_BUSQUEDA_MARCA]))))
     condiciones.append(Repuesto.categoria_id.in_(
         db.session.query(Categoria.id).filter(_como(Categoria.nombre, like))))
     condiciones.append(Repuesto.subcategoria_id.in_(
@@ -132,6 +147,10 @@ COMPARACION = re.compile(r"^(>=|<=|>|<|=)?\s*(-?[\d.,]+)\s*%?$")
 # uno escribe. Compartir el mapa hacía que buscar "KIT" en Material lo buscara
 # adentro del número de repuesto y no encontrara nunca nada.
 FILTROS = dict(ORDENES, material=Repuesto.nombre)
+# Estas columnas también miran las otras marcas: filtrar "Reserplast" encuentra el
+# repuesto aunque esa no sea la principal
+FILTROS_EN_MARCAS = {"marca": RepuestoMarca.marca, "parte": RepuestoMarca.nro_parte,
+                     "proveedor": RepuestoMarca.proveedor, "cod_prov": RepuestoMarca.cod_proveedor}
 
 
 def _filtro_numero(columna, texto, escala=1):
@@ -165,6 +184,9 @@ def _filtrar_por_columna(consulta, filtros):
             escala = 100 if col == "descuento" else 1
             condicion = _filtro_numero(FILTROS[col], texto, escala)
             consulta = consulta.filter(condicion if condicion is not None else db.false())
+        elif col in FILTROS_EN_MARCAS:
+            consulta = consulta.filter(or_(_como(FILTROS[col], like), Repuesto.id.in_(
+                db.session.query(RepuestoMarca.repuesto_id).filter(_como(FILTROS_EN_MARCAS[col], like)))))
         else:
             consulta = consulta.filter(_como(FILTROS[col], like))
     return consulta
@@ -240,7 +262,7 @@ def lista():
         consulta = consulta.filter(Repuesto.stock_actual <= func.coalesce(Repuesto.stock_minimo, 0))
     por_columna = _filtros_pedidos()
     consulta = _filtrar_por_columna(consulta, por_columna)
-    repuestos = _ordenar(consulta, orden, direccion).all()
+    repuestos = _ordenar(consulta, orden, direccion).options(selectinload(Repuesto.otras_marcas)).all()
     plantilla = "stock/_tabla.html" if request.headers.get("HX-Request") else "stock/lista.html"
     return render_template(plantilla, repuestos=repuestos, q=q, arbol=_arbol_categorias(),
                            categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro,
@@ -314,9 +336,11 @@ def ficha(id=None):
         arbol=_arbol_categorias(),
         proveedores=_proveedores(), marcas=_distintos(Repuesto.marca),
         estanterias=_distintos(Repuesto.estanteria), estantes=_distintos(Repuesto.estante),
+        autos_marca=_opciones(Repuesto.comp_marca), autos_modelo=_opciones(Repuesto.comp_modelo),
+        autos_motor=_opciones(Repuesto.comp_motor),
         reglas=[{"proveedor": m.proveedor, "marca": m.marca_envase, "markup": m.markup} for m in ConfigMarkup.query.all()],
         usado=_en_uso(repuesto) if repuesto.id else False, duplicados=duplicados,
-        volver=_volver_al_listado(),
+        volver=_volver_al_listado(), volver_q=request.args.get("volver", ""),
     )
 
 
@@ -360,6 +384,88 @@ def eliminar(id):
     db.session.commit()
     flash(f"Repuesto #{id} eliminado.", "ok")
     return redirect(url_for(".lista"))
+
+
+# ──────────────────────── Otras marcas del mismo repuesto ────────────────────
+
+
+def _seccion_marcas(repuesto, abierta=False, linea_id=None, datos=None, error=None, aviso=None):
+    return render_template("stock/_marcas.html", r=repuesto, abierta=abierta, linea_id=linea_id, d=datos or {},
+                           error=error, aviso=aviso, proveedores=_proveedores(), marcas=_distintos(Repuesto.marca),
+                           volver_q=request.args.get("volver", ""))
+
+
+def _datos_de(linea):
+    return {"marca": linea.marca, "nro_parte": linea.nro_parte, "proveedor": linea.proveedor,
+            "cod_proveedor": linea.cod_proveedor, "nota": linea.nota,
+            "costo_texto": f"{linea.costo:.2f}".replace(".", ",") if linea.costo is not None else ""}
+
+
+@bp.route("/<int:id>/marcas", methods=["GET", "POST"])
+def marcas(id):
+    repuesto = db.get_or_404(Repuesto, id)
+    if request.method == "GET":
+        que = request.args.get("form", "")
+        if que == "nueva":
+            return _seccion_marcas(repuesto, abierta=True)
+        linea = next((m for m in repuesto.otras_marcas if str(m.id) == que), None)
+        return _seccion_marcas(repuesto, abierta=True, linea_id=linea.id, datos=_datos_de(linea)) if linea \
+            else _seccion_marcas(repuesto)
+
+    linea_id = request.form.get("linea_id", type=int)
+    linea = next((m for m in repuesto.otras_marcas if m.id == linea_id), None)
+    datos = {c: _texto(c) for c in ("marca", "nro_parte", "proveedor", "cod_proveedor", "nota")}
+    texto_costo = request.form.get("costo", "").strip()
+    datos["costo_texto"] = texto_costo
+    costo = numero_ar(texto_costo) if texto_costo else None
+    error = None
+    if not (datos["marca"] or datos["nro_parte"] or datos["cod_proveedor"]):
+        error = "Poné al menos el fabricante o un código."
+    elif datos["proveedor"] and datos["proveedor"] not in _proveedores():
+        error = f"El proveedor «{datos['proveedor']}» no está en la lista: agregalo con el +."
+    elif texto_costo and (costo is None or costo < 0):
+        error = "El precio no se entiende: escribilo como 19.922 o 19922,50."
+    if error:
+        return _seccion_marcas(repuesto, abierta=True, linea_id=linea_id, datos=datos, error=error)
+
+    if linea is None:
+        linea = RepuestoMarca(repuesto=repuesto)
+        db.session.add(linea)
+    if costo != linea.costo:
+        linea.costo, linea.fecha_costo = costo, date.today() if costo is not None else None
+    for campo in ("marca", "nro_parte", "proveedor", "cod_proveedor", "nota"):
+        setattr(linea, campo, datos[campo])
+    db.session.commit()
+    otro = repuesto_con_ese_codigo(repuesto, linea.marca, linea.nro_parte, linea.proveedor, linea.cod_proveedor)
+    aviso = f"Ojo: ese código también está en el repuesto #{otro.id} · {otro.nombre}." if otro else None
+    return _seccion_marcas(repuesto, aviso=aviso)
+
+
+@bp.route("/marcas/<int:mid>/eliminar", methods=["POST"])
+def marca_eliminar(mid):
+    linea = db.get_or_404(RepuestoMarca, mid)
+    repuesto = linea.repuesto
+    repuesto.otras_marcas.remove(linea)
+    db.session.commit()
+    return _seccion_marcas(repuesto)
+
+
+@bp.route("/marcas/<int:mid>/principal", methods=["POST"])
+def marca_principal(mid):
+    linea = db.get_or_404(RepuestoMarca, mid)
+    repuesto = linea.repuesto
+    destino = url_for(".ficha", id=repuesto.id, volver=request.args.get("volver") or None)
+    if not (linea.proveedor and linea.costo):
+        flash("Para que sea la principal necesita proveedor y precio.", "error")
+    else:
+        nombre = linea.marca or linea.proveedor
+        venta = hacer_principal(repuesto, linea)
+        db.session.commit()
+        miles = lambda n: f"{n:,.0f}".replace(",", ".")
+        flash(f"{nombre} es ahora la principal: costo ${miles(repuesto.precio_costo)}, venta ${miles(venta)}.", "ok")
+    respuesta = current_app.response_class("")
+    respuesta.headers["HX-Redirect"] = destino
+    return respuesta
 
 
 # ─────────────────────────── Categorías (alta rápida) ────────────────────────
@@ -867,11 +973,15 @@ def ingreso_confirmar(id):
         flash("Cargá al menos un repuesto antes de confirmar.", "error")
     else:
         cambios = sum(1 for i in ing.items
-                      if i.costo_unitario and not i.repuesto.costo_manual and i.costo_unitario != i.repuesto.costo_lista)
-        confirmar_ingreso(ing)
+                      if i.costo_unitario and not i.repuesto.costo_manual and i.costo_unitario != i.repuesto.costo_lista
+                      and not lineas_del_proveedor(i.repuesto, ing.proveedor))
+        de_otra_marca = confirmar_ingreso(ing)
         db.session.commit()
         aviso = f" Se actualizó el costo de {cambios} repuesto{'s' if cambios != 1 else ''}." if cambios else ""
         flash(f"Ingreso confirmado: entraron {len(ing.items)} repuestos al stock.{aviso}", "ok")
+        for item in de_otra_marca:
+            flash(f"#{item.repuesto.id}: {ing.proveedor} no es su marca principal, así que el costo del repuesto "
+                  "no cambió. Si ahora lo comprás ahí, tocá la estrella en Marcas y proveedores.", "info")
     return redirect(url_for(".ingreso", id=id))
 
 
@@ -902,7 +1012,8 @@ def ingreso_eliminar(id):
 # ───────────────────────────── A comprar (pendientes) ───────────────────────
 
 COMO_SE_LLAMA = {"Repuesto": "repuestos", "ConfigMarkup": "reglas de markup",
-                 "IngresoStock": "ingresos", "PerfilLista": "listas de precios"}
+                 "IngresoStock": "ingresos", "PerfilLista": "listas de precios",
+                 "RepuestoMarca": "otras marcas de repuestos"}
 
 TOPE_COMPRADOS = 20   # los archivados se ven los últimos; el resto, a un click
 

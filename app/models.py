@@ -521,6 +521,9 @@ class Repuesto(TimestampMixin, db.Model):
     ventas = db.relationship("VentaItem", back_populates="repuesto")        # y en ventas de mostrador
     fotos = db.relationship("FotoRepuesto", back_populates="repuesto", order_by="FotoRepuesto.id",
                             cascade="all, delete-orphan")
+    # La marca principal son los campos de arriba; acá, las otras con las que se consigue
+    otras_marcas = db.relationship("RepuestoMarca", back_populates="repuesto", order_by="RepuestoMarca.id",
+                                   cascade="all, delete-orphan")
 
     @property
     def usos(self):
@@ -549,6 +552,29 @@ class Repuesto(TimestampMixin, db.Model):
     @property
     def bajo_stock(self):
         return self.controla_stock and self.stock_actual <= (self.stock_minimo or 0)
+
+
+class RepuestoMarca(db.Model):
+    """Otra marca o proveedor del mismo repuesto: comparten stock, ficha y precio de venta.
+
+    Para repuestos donde da lo mismo cuál se use (un depósito). Si interesa saber
+    cuántos hay de cada marca, como en los kits Bosch y Mahle, van en fichas separadas.
+    """
+
+    __tablename__ = "repuesto_marca"
+
+    id = db.Column(db.Integer, primary_key=True)
+    repuesto_id = db.Column(db.Integer, db.ForeignKey("repuesto.id"), nullable=False, index=True)
+    marca = db.Column(db.String(60))
+    nro_parte = db.Column(db.String(60), index=True)
+    proveedor = db.Column(db.String(60))
+    cod_proveedor = db.Column(db.String(60))
+    marca_proveedor = db.Column(db.String(60))  # clave de markup, por si pasa a ser la principal
+    costo = db.Column(db.Float)                 # lo último que se pagó o se anotó de este proveedor
+    fecha_costo = db.Column(db.Date)
+    nota = db.Column(db.String(200))
+
+    repuesto = db.relationship("Repuesto", back_populates="otras_marcas")
 
 
 # ────────────────────────────── Administración ──────────────────────────────

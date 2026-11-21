@@ -4,13 +4,15 @@ Las funciones no hacen commit: el que llama decide cuándo confirmar la
 transacción, así una OT con varios consumos entra entera o no entra.
 """
 import re
+from datetime import date
 from difflib import SequenceMatcher
 
 from flask_login import current_user
+from sqlalchemy.orm import selectinload
 
 from ..extensions import db
 from ..models import (
-    ConfigMarkup, ConsumoOT, IngresoStock, MovimientoStock, PerfilLista, Repuesto, VentaItem,
+    ConfigMarkup, ConsumoOT, IngresoStock, MovimientoStock, PerfilLista, Repuesto, RepuestoMarca, VentaItem,
 )
 
 
@@ -79,7 +81,7 @@ def posibles_duplicados(repuesto):
     o el nombre es casi idéntico. Un nº de parte parecido (una letra o número de diferencia) solo
     cuenta si además el nombre casi coincide: los kits KIT01, KIT02… son distintos entre sí.
     """
-    otros = Repuesto.query.filter(Repuesto.id != Repuesto.ID_VARIOS)
+    otros = Repuesto.query.options(selectinload(Repuesto.otras_marcas)).filter(Repuesto.id != Repuesto.ID_VARIOS)
     if repuesto.id:
         otros = otros.filter(Repuesto.id != repuesto.id)
     barras = _normalizar(repuesto.codigo_barras)
@@ -100,9 +102,41 @@ def posibles_duplicados(repuesto):
                     motivo = motivo or f"un {texto.replace('el mismo ', '')} muy parecido y un nombre casi igual"
             if not motivo and mismo_nombre and len(_palabras(repuesto.nombre)) >= 2:
                 motivo = "el mismo nombre" + ("" if _normalizar(repuesto.nombre) == _normalizar(otro.nombre) else " (con alguna letra distinta)")
+        motivo = motivo or _figura_como_otra_marca(repuesto, otro)
         if motivo:
             encontrados[otro.id] = (otro, motivo)
     return list(encontrados.values())
+
+
+def _mismo_codigo(marca, nro_parte, proveedor, cod_proveedor, otro):
+    """¿Estos datos son los de `otro` (un repuesto o una de sus marcas)?
+
+    Un nº de parte cuenta con la misma marca; un código de proveedor, con el mismo proveedor.
+    """
+    parte, suya = _normalizar(nro_parte), _normalizar(otro.nro_parte)
+    if len(parte) >= 3 and parte == suya:
+        ma, mb = _normalizar(marca), _normalizar(otro.marca)
+        if not ma or not mb or ma == mb:
+            return True
+    codigo = _normalizar(cod_proveedor)
+    return len(codigo) >= 3 and codigo == _normalizar(otro.cod_proveedor) and bool(proveedor) and proveedor == otro.proveedor
+
+
+def _figura_como_otra_marca(repuesto, otro):
+    for linea in otro.otras_marcas:
+        if _mismo_codigo(repuesto.marca, repuesto.nro_parte, repuesto.proveedor, repuesto.cod_proveedor, linea):
+            return f"ese código cargado como otra marca ({linea.marca or linea.proveedor or 'sin nombre'})"
+    return None
+
+
+def repuesto_con_ese_codigo(repuesto, marca, nro_parte, proveedor, cod_proveedor):
+    """Otro repuesto que ya tenga estos códigos, en su marca principal o en las otras."""
+    otros = Repuesto.query.options(selectinload(Repuesto.otras_marcas)).filter(
+        Repuesto.id != Repuesto.ID_VARIOS, Repuesto.id != repuesto.id)
+    for otro in otros.all():
+        if any(_mismo_codigo(marca, nro_parte, proveedor, cod_proveedor, x) for x in [otro, *otro.otras_marcas]):
+            return otro
+    return None
 
 
 def registrar_movimiento(repuesto, cantidad, tipo, detalle=None, ot_id=None, venta_id=None, ingreso_id=None):
@@ -167,10 +201,22 @@ def modificar_consumo(consumo, cantidad, precio_unitario, descripcion=None, prec
         consumo.precio_costo = precio_costo
 
 
+def lineas_del_proveedor(repuesto, proveedor):
+    """Las otras marcas de ese proveedor. Vacío si es el proveedor principal del repuesto."""
+    if repuesto.proveedor == proveedor:
+        return []
+    return [m for m in repuesto.otras_marcas if m.proveedor == proveedor]
+
+
 def confirmar_ingreso(ingreso):
-    """Suma al stock todos los ítems de una compra y actualiza costos."""
+    """Suma al stock todos los ítems de una compra y actualiza costos.
+
+    Si se compró a una de las otras marcas, el precio queda en esa línea y el
+    costo del repuesto no se toca. Devuelve esos ítems, para avisarlo.
+    """
     if ingreso.estado == "Confirmado":
         raise ValueError("El ingreso ya estaba confirmado.")
+    de_otra_marca = []
     for item in ingreso.items:
         registrar_movimiento(
             item.repuesto,
@@ -179,10 +225,16 @@ def confirmar_ingreso(ingreso):
             detalle=f"{ingreso.proveedor} {ingreso.nro_factura or ''}".strip(),
             ingreso_id=ingreso.id,
         )
-        if item.costo_unitario and not item.repuesto.costo_manual:
+        lineas = lineas_del_proveedor(item.repuesto, ingreso.proveedor)
+        if lineas:
+            de_otra_marca.append(item)
+            if item.costo_unitario and len(lineas) == 1:  # con dos marcas del mismo proveedor no se sabe cuál fue
+                lineas[0].costo, lineas[0].fecha_costo = item.costo_unitario, ingreso.fecha or date.today()
+        elif item.costo_unitario and not item.repuesto.costo_manual:
             item.repuesto.costo_lista = item.costo_unitario
             recalcular_precio_venta(item.repuesto)
     ingreso.estado = "Confirmado"
+    return de_otra_marca
 
 
 def anular_ingreso(ingreso):
@@ -275,6 +327,29 @@ def recalcular_precio_venta(repuesto):
     return repuesto.precio_venta
 
 
+CAMPOS_DE_MARCA = ("marca", "nro_parte", "proveedor", "cod_proveedor", "marca_proveedor")
+
+
+def hacer_principal(repuesto, linea):
+    """Intercambia la marca principal con esta línea: el repuesto pasa a costar lo de la línea.
+
+    La que era principal queda como línea, con su costo final, para poder volver.
+    Si el proveedor nuevo no tiene regla de markup se conserva el que venía:
+    sin eso, el repuesto pasaría a venderse al costo.
+    """
+    markup_anterior = markup_para(repuesto)
+    costo_nuevo, costo_viejo = linea.costo, repuesto.precio_costo
+    for campo in CAMPOS_DE_MARCA:
+        actual = getattr(repuesto, campo)
+        setattr(repuesto, campo, getattr(linea, campo))
+        setattr(linea, campo, actual)
+    linea.costo, linea.fecha_costo = costo_viejo, None
+    repuesto.costo_lista, repuesto.descuento_oferta = costo_nuevo, None
+    if regla_markup(repuesto)[1] == "sin regla de markup":
+        repuesto.markup = markup_anterior
+    return recalcular_precio_venta(repuesto)
+
+
 def repuesto_varios():
     """El ítem genérico 'Varios / Mano de Obra' (id 99): se crea si no existe."""
     varios = db.session.get(Repuesto, Repuesto.ID_VARIOS)
@@ -287,7 +362,7 @@ def repuesto_varios():
 
 # El nombre del proveedor está copiado como texto en cada uno de estos: no es
 # una referencia, así que renombrarlo hay que hacerlo en todos a la vez.
-DONDE_DICE_EL_PROVEEDOR = (Repuesto, ConfigMarkup, IngresoStock, PerfilLista)
+DONDE_DICE_EL_PROVEEDOR = (Repuesto, RepuestoMarca, ConfigMarkup, IngresoStock, PerfilLista)
 
 
 def usos_del_proveedor(nombre):
@@ -326,6 +401,11 @@ def buscar_repuesto(codigo):
     rep = Repuesto.query.filter(
         (Repuesto.codigo_barras == codigo) | (Repuesto.nro_parte == codigo)
     ).first()
+    if rep is None:  # puede ser el código de una de sus otras marcas
+        linea = RepuestoMarca.query.filter(
+            (RepuestoMarca.nro_parte == codigo) | (RepuestoMarca.cod_proveedor == codigo)
+        ).first()
+        rep = linea.repuesto if linea else None
     if rep is None and codigo.isdigit():
         rep = db.session.get(Repuesto, int(codigo))
     return rep

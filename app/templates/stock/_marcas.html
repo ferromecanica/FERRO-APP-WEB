@@ -1,0 +1,68 @@
+{# Las marcas de un repuesto. Se redibuja sola (htmx) para no perder lo que se esté editando arriba. #}
+{% set url = url_for('stock.marcas', id=r.id) %}
+<div class="card" id="marcas" style="margin-top:16px">
+  <div class="card-head seccion"><h2><i class="fa-solid fa-tags"></i> Marcas y proveedores</h2>
+    {% if not abierta %}<button type="button" class="btn btn-sm btn-primary" hx-get="{{ url }}?form=nueva" hx-target="#marcas" hx-swap="outerHTML">
+      <i class="fa-solid fa-plus"></i> Agregar marca</button>{% endif %}</div>
+  {% if aviso %}<div class="flash flash-info marcas-aviso">{{ aviso }}</div>{% endif %}
+  <div class="table-wrap"><table class="tabla-densa lista-movil tabla-marcas">
+    <thead><tr><th class="izq">Fabricante</th><th class="izq">Nº de parte</th><th class="izq">Proveedor</th>
+      <th class="izq">Cód. proveedor</th><th class="num">Último costo</th><th></th></tr></thead>
+    <tbody>
+      <tr class="marca-principal">
+        <td class="izq" data-titulo="Fabricante"><i class="fa-solid fa-star" title="Principal: de acá salen el costo y el precio de venta"></i> <strong>{{ r.marca or '—' }}</strong></td>
+        <td class="izq mono" data-titulo="Nº de parte">{{ r.nro_parte or '—' }}</td>
+        <td class="izq" data-titulo="Proveedor">{{ r.proveedor or '—' }}</td>
+        <td class="izq mono" data-titulo="Cód. proveedor">{{ r.cod_proveedor or '—' }}</td>
+        <td class="num" data-titulo="Último costo"><strong>{{ r.precio_costo | pesos }}</strong></td>
+        <td class="acciones-marca"><span class="muted small">Principal</span></td>
+      </tr>
+      {% for m in r.otras_marcas %}
+      <tr>
+        <td class="izq" data-titulo="Fabricante">{{ m.marca or '—' }}{% if m.nota %}<div class="muted small">{{ m.nota }}</div>{% endif %}</td>
+        <td class="izq mono" data-titulo="Nº de parte">{{ m.nro_parte or '—' }}</td>
+        <td class="izq" data-titulo="Proveedor">{{ m.proveedor or '—' }}</td>
+        <td class="izq mono" data-titulo="Cód. proveedor">{{ m.cod_proveedor or '—' }}</td>
+        <td class="num" data-titulo="Último costo">{% if m.costo is not none %}{{ m.costo | pesos }}{% if m.fecha_costo %}<div class="muted small">{{ m.fecha_costo | fecha }}</div>{% endif %}{% else %}—{% endif %}</td>
+        <td class="acciones-marca">
+          {% if m.proveedor and m.costo %}
+          <form hx-post="{{ url_for('stock.marca_principal', mid=m.id) }}?volver={{ volver_q | urlencode }}" data-confirmar="¿Usar {{ m.marca or m.proveedor }} como principal?"
+                data-confirmar-detalle="El costo del repuesto pasa a {{ m.costo | pesos }} y se recalcula el precio de venta. Si cambiaste algo arriba, guardalo antes." data-confirmar-boton="Usar como principal">
+            <button class="btn btn-sm" title="Usar como principal"><i class="fa-regular fa-star"></i></button></form>
+          {% endif %}
+          <button type="button" class="btn btn-sm" title="Editar" hx-get="{{ url }}?form={{ m.id }}" hx-target="#marcas" hx-swap="outerHTML"><i class="fa-solid fa-pen"></i></button>
+          <form hx-post="{{ url_for('stock.marca_eliminar', mid=m.id) }}" hx-target="#marcas" hx-swap="outerHTML" data-confirmar="¿Quitar {{ m.marca or m.nro_parte or 'esta marca' }}?"
+                data-confirmar-detalle="Solo se borra esta línea: el repuesto y su stock no cambian." data-confirmar-boton="Quitar" data-confirmar-tono="peligro">
+            <button class="btn btn-sm" title="Quitar"><i class="fa-solid fa-trash"></i></button></form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% if abierta %}
+  <form class="alta-marca" hx-post="{{ url }}" hx-target="#marcas" hx-swap="outerHTML" autocomplete="off">
+    {% if linea_id %}<input type="hidden" name="linea_id" value="{{ linea_id }}">{% endif %}
+    <div class="alta-marca-titulo">{{ 'Editar marca' if linea_id else 'Agregar otra marca' }}</div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    <div class="form-grid-3">
+      <div><label>Fabricante</label><input name="marca" list="marcas-linea" value="{{ d.marca or '' }}" placeholder="Ej.: RESERPLAST">
+        <datalist id="marcas-linea">{% for x in marcas %}<option value="{{ x }}">{% endfor %}</datalist></div>
+      <div><label>Nº de parte</label><input name="nro_parte" value="{{ d.nro_parte or '' }}"></div>
+      <div><label>Proveedor</label>
+        <div class="input-group">
+          <select name="proveedor" id="linea-proveedor"><option value="">Sin proveedor</option>
+            {% for p in proveedores %}<option {{ 'selected' if p == d.proveedor }}>{{ p }}</option>{% endfor %}</select>
+          <button type="button" class="btn btn-sm" id="linea-proveedor-nuevo" title="Agregar un proveedor"><i class="fa-solid fa-plus"></i></button>
+        </div></div>
+      <div><label>Cód. de ese proveedor</label><input name="cod_proveedor" value="{{ d.cod_proveedor or '' }}"></div>
+      <div><label>Precio de ese proveedor</label><input name="costo" inputmode="decimal" class="plata" value="{{ d.costo_texto or '' }}" placeholder="$"></div>
+      <div><label>Nota</label><input name="nota" value="{{ d.nota or '' }}" placeholder="Opcional"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary"><i class="fa-solid fa-check"></i> Guardar</button>
+      <button type="button" class="btn" hx-get="{{ url }}" hx-target="#marcas" hx-swap="outerHTML">Cancelar</button>
+    </div>
+    <script>FerroAltaEnSelect('linea-proveedor', 'linea-proveedor-nuevo', '{{ url_for("stock.proveedor_nuevo") }}', 'Nombre del proveedor nuevo:');</script>
+  </form>
+  {% endif %}
+</div>

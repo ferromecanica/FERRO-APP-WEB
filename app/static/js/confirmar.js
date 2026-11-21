@@ -52,6 +52,7 @@
       // Se reenvía con el mismo botón: si no, se perderían su name, su value y
       // su formaction, y el servidor no sabría qué se pidió
       if (form.requestSubmit) form.requestSubmit(boton || undefined); else form.submit();
+      delete form.dataset.confirmado;   // si el formulario sigue en pantalla (htmx), vuelve a preguntar
     });
   }
 
@@ -82,6 +83,7 @@
     var form = boton ? e.target : e.target.closest('form[data-confirmar]');
     if (!form || form.dataset.confirmado) return;
     e.preventDefault();
+    e.stopPropagation();   // que htmx no lo mande antes de que se conteste
     preguntar(form, boton);
   }, true);
 })();

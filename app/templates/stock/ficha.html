@@ -73,9 +73,12 @@
     <div class="card">
       {{ encabezado('fa-car-side', 'Compatibilidad') }}
       <div class="card-body form-grid-3">
-        <div><label>Marca de auto</label><input name="comp_marca" value="{{ v('comp_marca', r.comp_marca) }}" placeholder="Ej.: TOYOTA"></div>
-        <div><label>Modelo</label><input name="comp_modelo" value="{{ v('comp_modelo', r.comp_modelo) }}" placeholder="Ej.: COROLLA"></div>
-        <div><label>Motor</label><input name="comp_motor" value="{{ v('comp_motor', r.comp_motor) }}" placeholder="Ej.: 1.8"></div>
+        <div><label>Marca de auto</label><input name="comp_marca" data-chips list="autos-marca" value="{{ v('comp_marca', r.comp_marca) }}" placeholder="Ej.: FIAT">
+          <datalist id="autos-marca">{% for x in autos_marca %}<option value="{{ x }}">{% endfor %}</datalist></div>
+        <div><label>Modelo</label><input name="comp_modelo" data-chips list="autos-modelo" value="{{ v('comp_modelo', r.comp_modelo) }}" placeholder="Ej.: PALIO">
+          <datalist id="autos-modelo">{% for x in autos_modelo %}<option value="{{ x }}">{% endfor %}</datalist></div>
+        <div><label>Motor</label><input name="comp_motor" data-chips list="autos-motor" value="{{ v('comp_motor', r.comp_motor) }}" placeholder="Ej.: 1.4 8V">
+          <datalist id="autos-motor">{% for x in autos_motor %}<option value="{{ x }}">{% endfor %}</datalist></div>
       </div>
     </div>
 
@@ -143,6 +146,8 @@
 </form>
 
 {% if r.id %}
+{% with abierta=False, linea_id=None, d={}, error=None, aviso=None %}{% include "stock/_marcas.html" %}{% endwith %}
+
 <div class="card" id="fotos" style="margin-top:16px">
   {{ encabezado('fa-camera', 'Fotos') }}
   <div class="card-body">{% with grande=False, url_subida=url_for('stock.foto_subir', id=r.id), placeholder_foto='Descripción (opcional): ej. vista frontal, lateral, etiqueta' %}{% include "ot/_subir_fotos.html" %}{% endwith %}</div>
@@ -227,6 +232,7 @@
 
 <script src="{{ url_for('static', filename='js/fotos.js') }}"></script>
 <script src="{{ url_for('static', filename='js/categorias.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chips.js') }}"></script>
 <script>
 FerroAltaEnSelect('proveedor', 'nuevo-proveedor', '{{ url_for("stock.proveedor_nuevo") }}', 'Nombre del proveedor nuevo:');
 FerroCategorias({{ arbol | tojson }}, {
