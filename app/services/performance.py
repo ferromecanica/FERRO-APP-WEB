@@ -23,11 +23,9 @@ def _mes_de(fecha):
 
 
 def _restar_meses(fecha, n):
-    mes, anio = fecha.month - n, fecha.year
-    while mes <= 0:
-        mes += 12
-        anio -= 1
-    return date(anio, mes, 1)
+    """El día 1 de n meses antes. Con n negativo va para adelante, cruzando el año."""
+    anio, mes = divmod(fecha.year * 12 + fecha.month - 1 - n, 12)
+    return date(anio, mes + 1, 1)
 
 
 def _ultimos_meses(hoy, cuantos):

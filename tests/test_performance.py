@@ -11,6 +11,16 @@ B = lambda r: r.get_data(as_text=True)
 HOY = date(2026, 9, 20)
 MES = '2026-09'
 
+
+class _Hoy(date):
+    """La pantalla mira los últimos meses: para ella, siempre es el día de la prueba."""
+    @classmethod
+    def today(cls):
+        return HOY
+
+
+performance.date = _Hoy
+
 with app.app_context():
     cliente = Cliente.query.first(); cid = cliente.id
     # Un mes armado a mano: entran 2.000.000, salen 800.000 y viene un colchón de 500.000
@@ -35,6 +45,21 @@ with app.app_context():
     assert plata['colchon'] == 500000, plata
     # El mismo criterio que el cierre mensual: ingresos − egresos + colchón
     assert plata['resultado'] == 1700000, plata['resultado']
+
+# ── Los meses, en los bordes del año: en diciembre "el mes que viene" es enero ──
+assert performance._restar_meses(date(2026, 12, 1), -1) == date(2027, 1, 1)
+assert performance._restar_meses(date(2026, 12, 1), 12) == date(2025, 12, 1)
+assert performance._restar_meses(date(2026, 1, 15), 1) == date(2025, 12, 1)
+assert performance._restar_meses(date(2026, 1, 31), 13) == date(2024, 12, 1)
+assert performance._restar_meses(date(2026, 6, 20), 0) == date(2026, 6, 1)
+assert performance._hasta_el_dia('2026-12', 31) == date(2026, 12, 31)
+assert performance._hasta_el_dia('2026-02', 31) == date(2026, 2, 28)
+
+# Y los relojes salen los doce meses, el primer día y el último
+with app.app_context():
+    for n in range(1, 13):
+        for dia in (1, 28, performance._hasta_el_dia(f'2026-{n:02d}', 31).day):
+            assert performance.relojes_del_mes(date(2026, n, dia)), (n, dia)
 
 # ── Los colores del reloj: amarillo a partir del 20 % abajo, rojo del 30 % ──
 assert performance.tono(-10) == ''
