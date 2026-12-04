@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ vehiculo.patente if vehiculo.id else 'Nuevo vehículo' }}{% endblock %}
+{% block title %}{{ vehiculo.patente | patente_texto if vehiculo.id else 'Nuevo vehículo' }}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><div class="eyebrow">{{ dueno.nombre if dueno else 'Vehículos' }}</div>
@@ -7,19 +7,28 @@
 </div>
 <form class="card" method="post" style="max-width:760px">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="card-body form-grid">
+  {% set tipo = request.form.get('tipo', vehiculo.tipo or 'Auto') %}
+  <div class="card-body form-grid" id="campos-vehiculo">
+    <div class="full"><label>Tipo</label>
+      <div class="filters">
+        {% for t, datos in tipos.items() %}<label class="chip-radio"><input type="radio" name="tipo" value="{{ t }}" {{ 'checked' if t == tipo }}>
+          <i class="fa-solid {{ datos.icono }}"></i> {{ t }}</label>{% endfor %}
+      </div></div>
     <div class="full"><label>Dueño</label>
       <select name="cliente_id">
         <option value="">Sin dueño asignado</option>
         {% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if c.id == vehiculo.cliente_id }}>{{ c.nombre }}{% if c.telefono %} · {{ c.telefono }}{% endif %}</option>{% endfor %}
       </select>
-      {% if vehiculo.id %}<div class="muted small" style="margin-top:4px">Si vendieron el auto, elegí el nuevo dueño: las OT anteriores quedan con el anterior.</div>{% endif %}
+      {% if vehiculo.id %}<div class="muted small" style="margin-top:4px">Si lo vendieron, elegí el nuevo dueño: las OT anteriores quedan con el anterior.</div>{% endif %}
     </div>
-    {% with v=vehiculo if vehiculo.id else None, p='', completo=True %}{% include "clientes/_campos_vehiculo.html" %}{% endwith %}
+    {% with v=vehiculo if vehiculo.id else None, p='', completo=True, tipo=tipo %}{% include "clientes/_campos_vehiculo.html" %}{% endwith %}
   </div>
   <div class="card-body actions" style="border-top:1px solid var(--border)">
     <button class="btn btn-primary"><i class="fa-solid fa-check"></i> Guardar</button>
     <a class="btn" href="{{ url_for('clientes.vehiculo_detalle', id=vehiculo.id) if vehiculo.id else (url_for('clientes.detalle', id=dueno.id) if dueno else url_for('clientes.vehiculos')) }}">Cancelar</a>
   </div>
 </form>
+<script src="{{ url_for('static', filename='js/tipo_vehiculo.js') }}"></script>
+<script>FerroTipoVehiculo(document.getElementById('campos-vehiculo'),
+  Array.prototype.slice.call(document.querySelectorAll('#campos-vehiculo input[name="tipo"]')));</script>
 {% endblock %}

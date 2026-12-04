@@ -61,8 +61,13 @@
       </div>
     {% endfor %}
     <div class="form-grid" style="margin-top:10px">
+      {% if ot.vehiculo.es_lancha %}
+      <div><label>Próximo service (horas)</label><input name="km_proximo_service" inputmode="numeric" value="{{ f.get('km_proximo_service', '') }}"
+           placeholder="{{ (ot.km_entrada + 100) | numero if ot.km_entrada else '' }}"></div>
+      {% else %}
       <div><label>Km próximo service</label><input name="km_proximo_service" inputmode="numeric" value="{{ f.get('km_proximo_service', '') }}"
            placeholder="{{ (ot.km_entrada + 10000) | numero if ot.km_entrada else '' }}"></div>
+      {% endif %}
       <div class="full"><label>Otros / observaciones</label><textarea name="otros">{{ f.get('otros', '') }}</textarea></div>
     </div>
   </fieldset>

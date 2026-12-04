@@ -2,17 +2,17 @@
 {% if vehiculos %}
 {# La cuenta va acá adentro y no en el encabezado: la búsqueda recambia solo esta parte #}
 <div class="card-head"><span class="muted small">{{ vehiculos | length }}
-  vehículo{{ 's' if vehiculos | length != 1 }}{% if q %} de {{ total | default(0) }}{% endif %}</span></div>
+  {{ {'Moto': 'moto', 'Lancha': 'lancha'}.get(tipo, 'vehículo') }}{{ 's' if vehiculos | length != 1 }}{% if q %} de {{ total | default(0) }}{% endif %}</span></div>
 <div class="table-wrap"><table class="tabla-densa lista-movil" data-filtros="filtros-vehiculos">
   <colgroup><col style="width:92px"><col style="width:120px"><col style="width:30%"><col style="width:26%">
     <col style="width:64px"><col style="width:96px"><col style="width:54px"></colgroup>
   <thead><tr>
     {{ th('id', 'ID', orden, direccion, 'centro') }}
-    {{ th('patente', 'Patente', orden, direccion, 'centro') }}
+    {{ th('patente', 'Matrícula' if tipo == 'Lancha' else 'Patente', orden, direccion, 'centro') }}
     {{ th('vehiculo', 'Vehículo', orden, direccion, 'izq') }}
     {{ th('dueno', 'Dueño', orden, direccion, 'izq') }}
     {{ th('anio', 'Año', orden, direccion, 'centro hide-sm') }}
-    {{ th('km', 'Km', orden, direccion, 'num hide-sm') }}
+    {{ th('km', 'Horas' if tipo == 'Lancha' else 'Km', orden, direccion, 'num hide-sm') }}
     {{ th('ot', 'OT', orden, direccion, 'centro hide-sm') }}
   </tr></thead>
   <tbody>
@@ -20,14 +20,14 @@
     <tr class="clickable" onclick="location='{{ url_for('clientes.vehiculo_detalle', id=v.id) }}'">
       <td class="centro mono codigo" data-titulo="ID">{{ v.codigo }}</td>
       <td class="centro">{% with patente=v.patente %}{% include "partials/_patente.html" %}{% endwith %}</td>
-      <td class="izq envuelve destacado">{{ v.descripcion or '—' }}{% if v.color %}<div class="muted small">{{ v.color }}</div>{% endif %}</td>
+      <td class="izq envuelve destacado">{% if v.tipo != 'Auto' %}<i class="fa-solid {{ v.icono }} muted" title="{{ v.tipo }}"></i> {% endif %}{{ v.descripcion or '—' }}{% if v.color %}<div class="muted small">{{ v.color }}</div>{% endif %}</td>
       <td class="izq envuelve" data-titulo="Dueño">{{ v.cliente.nombre if v.cliente else '' }}{% if not v.cliente %}<span class="muted">Sin dueño</span>{% endif %}</td>
       <td class="centro fecha-chica hide-sm" data-titulo="Año">{{ v.anio or '—' }}</td>
-      <td class="num hide-sm" data-titulo="Km">{{ v.kilometraje | numero }}</td>
+      <td class="num hide-sm" data-titulo="Uso">{{ v.kilometraje | uso(v) }}</td>
       <td class="centro hide-sm" data-titulo="OT">{{ v.ordenes | length }}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table></div>
 <div class="tabla-pie muted small">Clic en un título: ordena por esa columna.</div>
-{% else %}{{ vacio('fa-car', 'No hay vehículos' ~ (' que coincidan con “' ~ q ~ '”' if q else ' cargados todavía') ~ '.') }}{% endif %}
+{% else %}{{ vacio('fa-car', 'No hay ' ~ {'Moto': 'motos', 'Lancha': 'lanchas'}.get(tipo, 'vehículos') ~ (' que coincidan con “' ~ q ~ '”' if q else ' cargados todavía') ~ '.') }}{% endif %}

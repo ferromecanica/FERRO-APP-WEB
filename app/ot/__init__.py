@@ -7,8 +7,12 @@ from flask_login import login_required
 from sqlalchemy import or_
 
 from ..extensions import db, sin_acentos
+from ..clientes import marcas_por_tipo
 from ..models import (
+    AREAS_LANCHA,
+    CHECKLIST_CAMPOS,
     CLASIFICACIONES_CIERRE,
+    TIPOS_VEHICULO,
     MOTIVOS_SIN_CARGO,
     ESTADOS_OT,
     ESTADOS_OT_ABIERTA,
@@ -31,23 +35,13 @@ from ..services import cobros, contable, drive, reporte
 from ..services.stock import (
     buscar_repuesto, consumir_en_ot, modificar_consumo, para_elegir, repuesto_varios, revertir_consumo,
 )
-from ..validaciones import (FORMATOS_PATENTE, MARCAS_COMUNES, normalizar_patente, numero_ar,
-                            patente_valida)
+from ..validaciones import SIN_PATENTE, formatos_patente, normalizar_patente, numero_ar, patente_valida
 
 bp = Blueprint("ot", __name__)
 
 TOPE_LISTA = 60  # cuántas OT se dibujan sin pedir "ver todas"
 
-CHECKLIST = [
-    ("aceite_motor", "Aceite de motor", "aceite_motor_detalle"),
-    ("aceite_caja", "Aceite de caja", "aceite_caja_detalle"),
-    ("aceite_diferencial", "Aceite de diferencial", "aceite_diferencial_detalle"),
-    ("filtro_aceite", "Filtro de aceite", None),
-    ("filtro_aire", "Filtro de aire", None),
-    ("filtro_habitaculo", "Filtro de habitáculo", None),
-    ("filtro_combustible", "Filtro de combustible", None),
-    ("scaneo", "Escaneo", None),
-]
+# El checklist de service depende del tipo: ver Vehiculo.checklist
 
 
 @bp.before_request
@@ -95,6 +89,7 @@ def _mecanicos():
 # Dónde busca el buscador del listado: casi todo lo que cuelga de la OT
 CAMPOS_BUSQUEDA_OT = [
     Vehiculo.patente, Vehiculo.marca, Vehiculo.modelo, Vehiculo.motor, Vehiculo.color, Vehiculo.vin,
+    Vehiculo.nombre, Vehiculo.casco,
     Cliente.nombre, Cliente.telefono,
     OrdenTrabajo.detalle, OrdenTrabajo.otros, OrdenTrabajo.motivo_sin_cargo, OrdenTrabajo.estado,
     OrdenTrabajo.clasificacion_cierre, OrdenTrabajo.aceite_motor_detalle, OrdenTrabajo.aceite_caja_detalle,
@@ -158,10 +153,12 @@ def vehiculo_info():
     patente = normalizar_patente(request.args.get("patente"))
     v = Vehiculo.query.filter_by(patente=patente).first() if patente else None
     if v is None:
-        return jsonify(existe=False, patente=patente, valida=patente_valida(patente))
+        tipo = request.args.get("tipo") if request.args.get("tipo") in TIPOS_VEHICULO else "Auto"
+        return jsonify(existe=False, patente=patente, valida=patente_valida(patente, tipo))
     turno = _turno_pendiente(v)
     return jsonify(
         existe=True, patente=v.patente, descripcion=v.descripcion, km=v.kilometraje,
+        tipo=v.tipo, unidad=v.unidad,
         cliente=v.cliente.etiqueta if v.cliente else None,
         turno=({"id": turno.id, "texto": f"{dia(turno.fecha)}"
                 + (f" a las {turno.hora:%H:%M}" if turno.hora else "")
@@ -230,10 +227,18 @@ def form(id=None):
         km = numero_ar(request.form.get("km_entrada"))
         ot.km_entrada = int(km) if km is not None else None
         ot.detalle = request.form.get("detalle", "").strip() or None
+        destino = vehiculo if not id else ot.vehiculo
+        if destino is not None and destino.es_lancha:
+            # En la lancha se elige si el trabajo es del motor o del resto de la embarcación
+            ot.area = request.form.get("area") if request.form.get("area") in AREAS_LANCHA else None
+            if not ot.area:
+                errores.append("Elegí si es un servicio del motor o un servicio general de la lancha.")
+        else:
+            ot.area = None
         ot.presupuesto_cliente = numero_ar(request.form.get("presupuesto_cliente"))
         ot.fecha_ingreso = _fecha("fecha_ingreso", ot.fecha_ingreso or date.today())
         if not ot.detalle:
-            errores.append("Contá qué trae el auto (motivo de ingreso).")
+            errores.append("Contá qué trae (motivo de ingreso).")
         if errores:
             db.session.rollback()
             for e in errores:
@@ -265,10 +270,9 @@ def form(id=None):
     vehiculos = marcas = []
     if not id:
         vehiculos = Vehiculo.query.outerjoin(Cliente).order_by(Vehiculo.patente).all()
-        cargadas = {m for (m,) in db.session.query(Vehiculo.marca).distinct() if m}
-        marcas = sorted(set(MARCAS_COMUNES) | cargadas, key=str.lower)
+        marcas = marcas_por_tipo()
     return render_template("ot/form.html", ot=ot, vehiculo=vehiculo, vehiculos=vehiculos, clientes=_clientes(),
-                           turno=turno,
+                           turno=turno, tipos=TIPOS_VEHICULO, areas=AREAS_LANCHA,
                            marcas=marcas, proximo=OrdenTrabajo.proximo_numero())
 
 
@@ -293,29 +297,34 @@ def _asignar_cliente(ot, cliente):
 def _resolver_vehiculo():
     """Del formulario de nueva OT: el vehículo buscado, o el alta del recuadro 'Vehículo nuevo'."""
     if request.form.get("v_nuevo"):
+        tipo = request.form.get("v_tipo") if request.form.get("v_tipo") in TIPOS_VEHICULO else "Auto"
+        que = TIPOS_VEHICULO[tipo]["patente"].lower()
         patente = normalizar_patente(request.form.get("v_patente"))
-        if not patente_valida(patente):
-            return None, [f"La patente del vehículo nuevo («{request.form.get('v_patente', '')}») "
-                          f"tiene que ser {FORMATOS_PATENTE}."]
-        if Vehiculo.query.filter_by(patente=patente).first():
-            return None, [f"La patente {patente} ya está cargada: buscala en el campo Patente."]
+        if not patente_valida(patente, tipo):
+            return None, [f"La {que} de {'la' if tipo != 'Auto' else 'el'} {tipo.lower()} nuev{'a' if tipo != 'Auto' else 'o'} "
+                          f"(«{request.form.get('v_patente', '')}») tiene que ser {formatos_patente(tipo)}."]
+        if patente != SIN_PATENTE and Vehiculo.query.filter_by(patente=patente).first():
+            return None, [f"La {que} {patente} ya está cargada: buscala en el campo Patente."]
         anio = request.form.get("v_anio", "").strip()
-        vehiculo = Vehiculo(
-            patente=patente,
-            marca=request.form.get("v_marca", "").strip() or None,
-            modelo=request.form.get("v_modelo", "").strip() or None,
-            motor=request.form.get("v_motor", "").strip() or None,
-            anio=int(anio) if anio.isdigit() else None,
-        )
+
+        def texto(campo):
+            return request.form.get("v_" + campo, "").strip() or None
+
+        vehiculo = Vehiculo(tipo=tipo, patente=patente, marca=texto("marca"), modelo=texto("modelo"),
+                            anio=int(anio) if anio.isdigit() else None)
+        if tipo == "Lancha":
+            vehiculo.nombre, vehiculo.casco, vehiculo.potencia = texto("nombre"), texto("casco"), texto("potencia")
+        else:
+            vehiculo.motor = texto("motor")
         db.session.add(vehiculo)
         return vehiculo, []
 
     patente = normalizar_patente(request.form.get("patente"))
     if not patente:
-        return None, ["Buscá la patente, o tocá «+ Vehículo nuevo» si el auto no está cargado."]
+        return None, ["Buscá la patente o matrícula, o tocá «+ Vehículo nuevo» si no está cargado."]
     vehiculo = Vehiculo.query.filter_by(patente=patente).first()
     if vehiculo is None:
-        return None, [f"No encontré la patente {patente}. Si es un auto nuevo, tocá «+ Vehículo nuevo»."]
+        return None, [f"No encontré la patente o matrícula {patente}. Si es nuevo, tocá «+ Vehículo nuevo»."]
     return vehiculo, []
 
 
@@ -603,7 +612,7 @@ def _contexto_cierre(ot):
         # saldo (ya pueden haber pagado una parte); sin él, el calculado de hoy
         sugerido=ot.saldo if ot.monto_acordado else (ot.horas_insumidas * valor_hora + ot.total_repuestos),
         condiciones=CondicionPago.query.filter_by(activa=True).order_by(CondicionPago.orden).all(),
-        clasificaciones=CLASIFICACIONES_CIERRE, checklist=CHECKLIST,
+        clasificaciones=CLASIFICACIONES_CIERRE, checklist=ot.vehiculo.checklist,
         motivos_sin_cargo=MOTIVOS_SIN_CARGO,
         clientes=_clientes() if ot.cliente is None else [],
     )
@@ -611,10 +620,13 @@ def _contexto_cierre(ot):
 
 def _guardar_checklist(ot, es_servicio):
     """Servicio: toma el checklist del formulario. Otro: todo en NO, sin preguntar."""
-    for campo, _, detalle in CHECKLIST:
-        setattr(ot, campo, es_servicio and bool(request.form.get(campo)))
+    # Lo que no corresponde al tipo (el diferencial de una moto) queda en NO
+    corresponde = {campo for campo, _, _ in ot.vehiculo.checklist}
+    for campo, detalle in CHECKLIST_CAMPOS:
+        va = es_servicio and campo in corresponde
+        setattr(ot, campo, va and bool(request.form.get(campo)))
         if detalle:
-            setattr(ot, detalle, (request.form.get(detalle, "").strip() or None) if es_servicio else None)
+            setattr(ot, detalle, (request.form.get(detalle, "").strip() or None) if va else None)
     km = numero_ar(request.form.get("km_proximo_service")) if es_servicio else None
     ot.km_proximo_service = int(km) if km else None
     ot.otros = (request.form.get("otros", "").strip() or None) if es_servicio else None

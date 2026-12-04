@@ -28,7 +28,8 @@
   <div>
     <div class="eyebrow">Orden de trabajo · ingresó {{ ot.fecha_ingreso | fecha }}</div>
     <h1>OT {{ ot.id }} {% with patente=ot.vehiculo.patente, tam='1rem' %}{% include "partials/_patente.html" %}{% endwith %}
-      <span style="font-size:1.05rem;font-weight:600;color:var(--muted)">{{ ot.vehiculo.descripcion }}</span></h1>
+      <span style="font-size:1.05rem;font-weight:600;color:var(--muted)">{% if ot.vehiculo.tipo != 'Auto' %}<i class="fa-solid {{ ot.vehiculo.icono }}"></i> {% endif %}{{ ot.vehiculo.descripcion }}</span>
+      {% if ot.area %}<span class="badge">Servicio {{ ot.area | lower }}</span>{% endif %}</h1>
   </div>
   <div class="actions">
     <a class="btn" href="{{ url_for('ot.lista') }}"><i class="fa-solid fa-arrow-left"></i> Volver al listado</a>
@@ -263,7 +264,7 @@
           <div style="padding:3px 0"><i class="fa-{{ 'solid fa-circle-check' if ot[campo] else 'regular fa-circle' }}" style="color:{{ 'var(--ok)' if ot[campo] else '#cbd0d8' }}"></i>
             {{ nombre }}{% if detalle and ot[detalle] %} <span class="muted">· {{ ot[detalle] }}</span>{% endif %}</div>
         {% endfor %}
-        {% if ot.km_proximo_service %}<p style="margin:10px 0 0">Próximo service: <strong>{{ ot.km_proximo_service | numero }} km</strong></p>{% endif %}
+        {% if ot.km_proximo_service %}<p style="margin:10px 0 0">Próximo service: <strong>{{ ot.km_proximo_service | uso(ot.vehiculo) }}</strong></p>{% endif %}
         {% if ot.otros %}<p class="muted" style="margin:8px 0 0;white-space:pre-line">{{ ot.otros }}</p>{% endif %}
       </div>
     </div>
@@ -279,8 +280,8 @@
         <dt>Cliente</dt><dd>{% if ot.cliente %}<a href="{{ url_for('clientes.detalle', id=ot.cliente.id) }}">{{ ot.cliente.nombre }}</a>
           {% set wa = ot.cliente.telefono | whatsapp %}{% if wa %} <a href="https://wa.me/{{ wa }}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp" style="color:#25d366"></i></a>{% endif %}
           {% else %}<span class="muted">Sin cliente</span>{% if editable %} · <a href="{{ url_for('ot.form', id=ot.id) }}">asignar</a>{% endif %}{% endif %}</dd>
-        <dt>Vehículo</dt><dd><a href="{{ url_for('clientes.vehiculo_detalle', id=ot.vehiculo.id) }}">{{ ot.vehiculo.patente }}</a> {{ ot.vehiculo.descripcion }}</dd>
-        <dt>Km entrada</dt><dd>{{ ot.km_entrada | numero }}</dd>
+        <dt>{{ {'Moto': 'Moto', 'Lancha': 'Lancha'}.get(ot.vehiculo.tipo, 'Vehículo') }}</dt><dd><a href="{{ url_for('clientes.vehiculo_detalle', id=ot.vehiculo.id) }}">{{ ot.vehiculo.patente | patente_texto }}</a> {{ ot.vehiculo.descripcion }}</dd>
+        <dt>{{ 'Horas de marcha' if ot.vehiculo.es_lancha else 'Km entrada' }}</dt><dd>{{ ot.km_entrada | numero }}</dd>
         <dt>Presupuesto</dt><dd>{{ ot.presupuesto_cliente | pesos if ot.presupuesto_cliente else '—' }}</dd>
       </dl>
       </div>

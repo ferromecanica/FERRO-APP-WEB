@@ -57,7 +57,21 @@ def mes_largo(valor):
     return f"{MESES[valor.month - 1]} de {valor.year}"
 
 
+def patente_texto(valor):
+    """La patente o matrícula como se escribe: REY 017018, ABC 123."""
+    return formato_patente(valor)["texto"] if valor else ""
+
+
+def uso(valor, vehiculo=None):
+    """1.234 km, o 120 hs si es una lancha."""
+    if valor is None or valor == "":
+        return "—"
+    return f"{numero(valor)} {vehiculo.unidad if vehiculo is not None else 'km'}"
+
+
 def register_filters(app):
+    app.jinja_env.filters["patente_texto"] = patente_texto
+    app.jinja_env.filters["uso"] = uso
     app.jinja_env.filters["pesos"] = pesos
     app.jinja_env.filters["numero"] = numero
     app.jinja_env.filters["fecha"] = fecha

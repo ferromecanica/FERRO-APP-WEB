@@ -1,22 +1,47 @@
-{# Campos del vehículo. Variables: v (Vehiculo o None), p (prefijo de los nombres), completo (bool) #}
+{# Campos del vehículo, según el tipo (Auto, Moto, Lancha).
+   Variables: v (Vehiculo o None), p (prefijo de los nombres), completo (bool), marcas ({tipo: [marcas]}),
+   tipo (el tipo con que se dibuja). Lo de otro tipo queda oculto y deshabilitado (no viaja);
+   tipo_vehiculo.js lo muestra y lo esconde al cambiar el tipo. #}
 {% set f = request.form if request.method == 'POST' else {} %}
+{% set tipo = f.get(p ~ 'tipo', tipo or (v.tipo if v else 'Auto')) %}
 {% macro val(campo) -%}{{ f.get(p ~ campo, (v[campo] if v and v[campo] is not none else '')) }}{%- endmacro %}
-<div><label>Patente{{ " *" if not p }}</label>
-  <input name="{{ p }}patente" value="{{ val('patente') }}" placeholder="AB123CD" autocomplete="off"
+{% macro solo(tipos) -%}data-solo="{{ tipos }}"{{ ' hidden' if tipo not in tipos.split() }}{%- endmacro %}
+{% macro dice(textos) -%}{% for t, texto in textos.items() %}<span {{ solo(t) }}>{{ texto }}</span>{% endfor %}{%- endmacro %}
+
+<div {{ solo('Lancha') }} class="full"><label>Nombre de la embarcación</label>
+  <input name="{{ p }}nombre" value="{{ val('nombre') }}" placeholder="Nemo" autocomplete="off"></div>
+<div><label>{{ dice({'Auto Moto': 'Patente', 'Lancha': 'Matrícula'}) }}{{ " *" if not p }}</label>
+  <input name="{{ p }}patente" value="{{ val('patente') | patente_texto if val('patente') else '' }}" autocomplete="off"
+         placeholder="{{ {'Moto': 'A123BCD', 'Lancha': 'REY 017018'}.get(tipo, 'AB123CD') }}"
+         data-ph-auto="AB123CD" data-ph-moto="A123BCD" data-ph-lancha="REY 017018"
          style="text-transform:uppercase;font-family:var(--font-display);font-weight:700;letter-spacing:.08em"></div>
-<div><label>Año</label><input name="{{ p }}anio" inputmode="numeric" maxlength="4" value="{{ val('anio') }}"></div>
-<div><label>Marca</label><input name="{{ p }}marca" list="marcas" value="{{ val('marca') }}" autocomplete="off"></div>
-<div><label>Modelo</label><input name="{{ p }}modelo" value="{{ val('modelo') }}"></div>
-<div><label>Motor</label><input name="{{ p }}motor" value="{{ val('motor') }}" placeholder="1.6, 2.0 TDI…"></div>
-<div><label>Kilometraje</label><input name="{{ p }}kilometraje" inputmode="numeric" value="{{ val('kilometraje') }}"></div>
+<div {{ solo('Lancha') }}><label>Casco</label>
+  <input name="{{ p }}casco" value="{{ val('casco') }}" placeholder="Campanili 590, Canestrari 168…"></div>
+<div><label>{{ dice({'Auto Moto': 'Año', 'Lancha': 'Año de la lancha'}) }}</label>
+  <input name="{{ p }}anio" inputmode="numeric" maxlength="4" value="{{ val('anio') }}"></div>
+<div><label>{{ dice({'Auto Moto': 'Marca', 'Lancha': 'Marca del motor'}) }}</label>
+  <input name="{{ p }}marca" list="{{ p }}marcas-{{ tipo }}" data-lista="{{ p }}marcas" value="{{ val('marca') }}" autocomplete="off"
+         placeholder="{{ 'Yamaha, Mercury…' if tipo == 'Lancha' else '' }}" data-ph-lancha="Yamaha, Mercury…"></div>
+<div><label>{{ dice({'Auto Moto': 'Modelo', 'Lancha': 'Modelo del motor'}) }}</label>
+  <input name="{{ p }}modelo" value="{{ val('modelo') }}" placeholder="{{ 'F90, Optimax…' if tipo == 'Lancha' else '' }}"
+         data-ph-lancha="F90, Optimax…"></div>
+<div {{ solo('Auto Moto') }}><label>{{ dice({'Auto': 'Motor', 'Moto': 'Cilindrada'}) }}</label>
+  <input name="{{ p }}motor" value="{{ val('motor') }}" placeholder="{{ '150 cc, 650 cc…' if tipo == 'Moto' else '1.6, 2.0 TDI…' }}"
+         data-ph-auto="1.6, 2.0 TDI…" data-ph-moto="150 cc, 650 cc…"></div>
+<div {{ solo('Lancha') }}><label>Potencia</label>
+  <input name="{{ p }}potencia" value="{{ val('potencia') }}" placeholder="90 HP"></div>
+<div {{ solo('Lancha') }}><label>Año del motor</label>
+  <input name="{{ p }}anio_motor" inputmode="numeric" maxlength="4" value="{{ val('anio_motor') }}"></div>
+<div><label>{{ dice({'Auto Moto': 'Kilometraje', 'Lancha': 'Horas de marcha'}) }}</label>
+  <input name="{{ p }}kilometraje" inputmode="numeric" value="{{ val('kilometraje') }}"></div>
 {% if completo %}
-<div><label>Color</label><input name="{{ p }}color" value="{{ val('color') }}"></div>
-<div><label>Tracción</label>
+<div {{ solo('Auto Moto') }}><label>Color</label><input name="{{ p }}color" value="{{ val('color') }}"></div>
+<div {{ solo('Auto') }}><label>Tracción</label>
   <select name="{{ p }}traccion">
     {% for t in ['', 'Delantera', 'Trasera', '4x4', 'AWD'] %}<option value="{{ t }}" {{ 'selected' if val('traccion') == t }}>{{ t or '—' }}</option>{% endfor %}
   </select></div>
-<div class="full"><label>VIN / Nº de chasis</label><input name="{{ p }}vin" value="{{ val('vin') }}" style="text-transform:uppercase"></div>
-<div><label>ECU marca</label><input name="{{ p }}ecu_marca" value="{{ val('ecu_marca') }}" placeholder="Bosch, Marelli…"></div>
-<div><label>ECU modelo</label><input name="{{ p }}ecu_modelo" value="{{ val('ecu_modelo') }}"></div>
+<div {{ solo('Auto Moto') }} class="full"><label>VIN / Nº de chasis</label><input name="{{ p }}vin" value="{{ val('vin') }}" style="text-transform:uppercase"></div>
+<div {{ solo('Auto Moto') }}><label>ECU marca</label><input name="{{ p }}ecu_marca" value="{{ val('ecu_marca') }}" placeholder="Bosch, Marelli…"></div>
+<div {{ solo('Auto Moto') }}><label>ECU modelo</label><input name="{{ p }}ecu_modelo" value="{{ val('ecu_modelo') }}"></div>
 {% endif %}
-<datalist id="marcas">{% for m in marcas %}<option value="{{ m }}">{% endfor %}</datalist>
+{% for t, lista in marcas.items() %}<datalist id="{{ p }}marcas-{{ t }}">{% for m in lista %}<option value="{{ m }}">{% endfor %}</datalist>{% endfor %}

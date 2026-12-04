@@ -7,6 +7,13 @@ MARCAS_COMUNES = [
     "Suzuki", "Toyota", "Volkswagen",
 ]
 
+MARCAS_MOTOS = [
+    "Bajaj", "Benelli", "BMW", "Corven", "Ducati", "Gilera", "Harley-Davidson", "Honda", "Kawasaki",
+    "Keller", "KTM", "Mondial", "Motomel", "Royal Enfield", "Suzuki", "Triumph", "Yamaha", "Zanella",
+]
+
+MARCAS_MOTORES_NAUTICOS = ["Evinrude", "Honda", "Johnson", "Mariner", "Mercury", "Suzuki", "Tohatsu", "Yamaha"]
+
 CONDICIONES_IVA = ["Consumidor Final", "Responsable Inscripto", "Monotributista", "Exento"]
 
 
@@ -16,13 +23,18 @@ def solo_digitos(texto):
 
 def normalizar_patente(texto):
     """'ab 123 cd' → 'AB123CD'. Limpia espacios y guiones; el formato lo revisa patente_valida."""
-    return re.sub(r"[^A-Z0-9]", "", (texto or "").upper())
+    limpio = re.sub(r"[^A-Z0-9]", "", (texto or "").upper().replace("Í", "I"))
+    return SIN_PATENTE if limpio == "SINMATRICULA" else limpio
 
 
 # Los tres formatos que existen en Argentina
 PATENTE_VIEJA = re.compile(r"^([A-Z]{3})(\d{3})$")          # AAA123, hasta 2016
 PATENTE_MERCOSUR = re.compile(r"^[A-Z]{2}\d{3}[A-Z]{2}$")   # AB123CD
 PATENTE_MOTO = re.compile(r"^[A-Z]\d{3}[A-Z]{3}$")          # A123BCD, motos Mercosur
+PATENTE_MOTO_VIEJA = re.compile(r"^(\d{3})([A-Z]{3})$")      # 123ABC, motos hasta 2016
+# Matrícula de Prefectura: letras de la dependencia y número (REY 017018).
+# Hay formatos de todas las épocas, así que se pide poco: letras y números, con algún número
+MATRICULA = re.compile(r"^(?=.*\d)[A-Z0-9]{3,12}$")
 
 # Para el auto que entra sin chapa (0 km, chapa perdida, sin papeles)
 SIN_PATENTE = "SINPATENTE"
@@ -31,10 +43,24 @@ FORMATOS_PATENTE = ("AB123CD (Mercosur), A123BCD (moto) o AAA123 (la vieja). "
                     "Si el auto no tiene chapa, escribí SIN PATENTE")
 
 
-def patente_valida(patente):
+FORMATOS_PATENTE_MOTO = ("A123BCD (Mercosur) o 123ABC (la vieja). "
+                         "Si la moto no tiene chapa, escribí SIN PATENTE")
+FORMATOS_MATRICULA = "la de Prefectura, por ejemplo REY 017018. Si no tiene, escribí SIN MATRÍCULA"
+
+
+def formatos_patente(tipo="Auto"):
+    """Qué se le explica a quien cargó mal la patente (o la matrícula)."""
+    return {"Moto": FORMATOS_PATENTE_MOTO, "Lancha": FORMATOS_MATRICULA}.get(tipo, FORMATOS_PATENTE)
+
+
+def patente_valida(patente, tipo="Auto"):
     """Solo los formatos reales: así no entra un «SINNUMERO» ni una patente a medias."""
     texto = patente or ""
     if texto == SIN_PATENTE:
+        return True
+    if tipo == "Lancha":
+        return bool(MATRICULA.match(texto))
+    if tipo == "Moto" and PATENTE_MOTO_VIEJA.match(texto):
         return True
     return bool(PATENTE_VIEJA.match(texto) or PATENTE_MERCOSUR.match(texto) or PATENTE_MOTO.match(texto))
 
@@ -49,6 +75,13 @@ def formato_patente(valor):
         return {"tipo": "vieja", "texto": f"{vieja.group(1)} {vieja.group(2)}"}
     if PATENTE_MERCOSUR.match(texto) or PATENTE_MOTO.match(texto):
         return {"tipo": "mercosur", "texto": texto}
+    moto = PATENTE_MOTO_VIEJA.match(texto)
+    if moto:
+        return {"tipo": "otra", "texto": f"{moto.group(1)} {moto.group(2)}"}
+    # La matrícula se guarda sin espacios y se muestra como la escribe Prefectura
+    matricula = re.match(r"^([A-Z]{2,4})(\d+)$", texto)
+    if matricula:
+        return {"tipo": "otra", "texto": f"{matricula.group(1)} {matricula.group(2)}"}
     return {"tipo": "otra", "texto": texto}
 
 

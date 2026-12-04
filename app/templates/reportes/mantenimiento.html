@@ -51,7 +51,8 @@
       <div class="header">
         <div class="logo-box">
           <img src="{{ logo }}" class="logo-img">
-          <div class="services-text">Mecánica - Electricidad<br>Inyección – Cambios de aceite<br>Escaneo profesional – Tren delantero<br>Servicio Integral del Automotor</div>
+          {% if ot.vehiculo.es_lancha %}<div class="services-text">Servicio técnico náutico<br>Motores fuera de borda 2T y 4T<br>Service – Reparación – Sistema eléctrico<br>Servicio Integral del Automotor</div>
+          {% else %}<div class="services-text">Mecánica - Electricidad<br>Inyección – Cambios de aceite<br>Escaneo profesional – Tren delantero<br>Servicio Integral del Automotor</div>{% endif %}
         </div>
         <div class="doc-title">
           <h2>REPORTE DE MANTENIMIENTO</h2>
@@ -65,14 +66,24 @@
         <table style="width: 100%; border: none; margin-left: 0;">
           <tr>
             <td style="border:none; width: 35%; vertical-align: top;"><span class="label">Cliente</span><b>{{ ot.cliente.nombre if ot.cliente else 'Consumidor Final' }}</b><br><small>Tel: {{ (ot.cliente.telefono if ot.cliente else '') or '---' }}</small></td>
-            <td style="border:none; width: 40%; vertical-align: top;"><span class="label">Vehículo</span><b>{{ ot.vehiculo.patente }}</b><br><small>{{ ((ot.vehiculo.marca or '') ~ ' ' ~ (ot.vehiculo.modelo or '')).strip() or '---' }}</small></td>
+            {% set v = ot.vehiculo %}
+            {% if v.es_lancha %}
+            <td style="border:none; width: 40%; vertical-align: top;"><span class="label">Embarcación</span><b>{{ v.nombre or (v.patente | patente_texto) }}</b>
+              <br><small>Matrícula {{ v.patente | patente_texto }}{% if v.casco %} · Casco {{ v.casco }}{% endif %}</small>
+              {% if v.motor_lancha %}<br><small>Motor {{ v.motor_lancha }}{% if v.anio_motor %} ({{ v.anio_motor }}){% endif %}</small>{% endif %}</td>
+            <td style="border:none; width: 25%; vertical-align: top;">{% if con_service %}<span class="label">Horas de marcha</span><b style="font-size: 13px;">{{ ot.km_entrada | numero if ot.km_entrada else '---' }} HS</b>
+              {% else %}<span class="label">Servicio</span><b style="font-size: 13px;">General</b>{% endif %}</td>
+            {% else %}
+            <td style="border:none; width: 40%; vertical-align: top;"><span class="label">{{ 'Moto' if v.es_moto else 'Vehículo' }}</span><b>{{ v.patente | patente_texto }}</b><br><small>{{ ((v.marca or '') ~ ' ' ~ (v.modelo or '') ~ ((' ' ~ v.motor) if v.es_moto and v.motor else '')).strip() or '---' }}</small></td>
             <td style="border:none; width: 25%; vertical-align: top;"><span class="label">Kilómetros</span><b style="font-size: 13px;">{{ ot.km_entrada | numero if ot.km_entrada else '---' }} KM</b></td>
+            {% endif %}
           </tr>
         </table>
       </div>
 
       {% if ot.detalle %}<h3>Motivo de Ingreso</h3><div class="motivo-box">{{ ot.detalle }}</div>{% endif %}
 
+      {% if con_service %}
       <h3>Lubricantes y Fluidos</h3>
       <table><tbody>
         {% for label, val, obs in fluidos %}
@@ -82,10 +93,11 @@
 
       <h3>Filtros y Chequeos</h3>
       <table><tbody>
-        {% for i in range(3) %}
-        <tr><td style="padding:6px 8px; border-bottom:1px solid #eee; width: 35%; font-weight:normal;">{{ filtros1[i][0] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; font-weight:bold; width: 15%;">{{ filtros1[i][1] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; border-left: 1px solid #eee; width: 35%; font-weight:normal;">{{ filtros2[i][0] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; font-weight:bold; width: 15%;">{{ filtros2[i][1] }}</td></tr>
+        {% for izq, der in chequeos %}
+        <tr><td style="padding:6px 8px; border-bottom:1px solid #eee; width: 35%; font-weight:normal;">{{ izq[0] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; font-weight:bold; width: 15%;">{{ izq[1] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; border-left: 1px solid #eee; width: 35%; font-weight:normal;">{{ der[0] }}</td><td style="padding:6px 8px; border-bottom:1px solid #eee; font-weight:bold; width: 15%;">{{ der[1] }}</td></tr>
         {% endfor %}
       </tbody></table>
+      {% endif %}
 
       {% if ot.tareas %}<h3>Detalle de tareas realizadas</h3><table><tbody>
         {% for t in ot.tareas %}<tr><td style="padding: 6px 8px; border-bottom: 1px solid #eee;">{{ t.descripcion }}</td></tr>{% endfor %}
@@ -107,7 +119,7 @@
       {% endif %}
 
       <div class="footer-layout">
-        <div class="footer-col"><div class="box-next">PRÓXIMO SERVICIO: {{ ot.km_proximo_service | numero if ot.km_proximo_service else '---' }} KM</div></div>
+        <div class="footer-col">{% if con_service %}<div class="box-next">PRÓXIMO SERVICIO: {{ ot.km_proximo_service | numero if ot.km_proximo_service else '---' }} {{ 'HS' if ot.vehiculo.es_lancha else 'KM' }}</div>{% endif %}</div>
         <div class="footer-col signature-box">
           {% if firma %}<img src="{{ firma }}" class="firma-img">{% endif %}
           <div style="border-top: 1px solid #333; width: 150px; margin: 0 auto;"></div>

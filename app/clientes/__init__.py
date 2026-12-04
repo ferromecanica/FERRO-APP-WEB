@@ -3,13 +3,15 @@ from flask_login import login_required
 from sqlalchemy import func, or_
 
 from ..extensions import db, sin_acentos
-from ..models import Cliente, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
+from ..models import TIPOS_VEHICULO, Cliente, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
 from ..validaciones import (
     CONDICIONES_IVA,
     MARCAS_COMUNES,
+    MARCAS_MOTORES_NAUTICOS,
+    MARCAS_MOTOS,
     cuit_valido,
     formatear_cuit,
-    FORMATOS_PATENTE,
+    formatos_patente,
     SIN_PATENTE,
     normalizar_patente,
     patente_valida,
@@ -18,7 +20,15 @@ from ..validaciones import (
 bp = Blueprint("clientes", __name__)
 
 CAMPOS_CLIENTE = ["nombre", "telefono", "email", "direccion", "condicion_iva", "notas"]
-CAMPOS_VEHICULO = ["marca", "modelo", "motor", "traccion", "color", "vin", "ecu_marca", "ecu_modelo"]
+# Lo que se carga de cada tipo. Lo que no está en la lista no corresponde (la
+# moto no tiene tracción; la lancha, ni color ni chasis) y queda vacío.
+CAMPOS_VEHICULO = {
+    "Auto": ["marca", "modelo", "motor", "traccion", "color", "vin", "ecu_marca", "ecu_modelo"],
+    "Moto": ["marca", "modelo", "motor", "color", "vin", "ecu_marca", "ecu_modelo"],
+    "Lancha": ["nombre", "casco", "marca", "modelo", "potencia"],
+}
+TODOS_LOS_CAMPOS = sorted({c for campos in CAMPOS_VEHICULO.values() for c in campos})
+MARCAS_SUGERIDAS = {"Auto": MARCAS_COMUNES, "Moto": MARCAS_MOTOS, "Lancha": MARCAS_MOTORES_NAUTICOS}
 
 
 def _texto(campo, prefijo=""):
@@ -30,10 +40,21 @@ def _entero(campo, prefijo=""):
     return int(valor) if valor.isdigit() else None
 
 
-def _marcas():
-    """Marcas comunes + las que ya están cargadas, para sugerir al tipear."""
-    cargadas = {m for (m,) in db.session.query(Vehiculo.marca).distinct() if m}
-    return sorted(set(MARCAS_COMUNES) | cargadas, key=str.lower)
+def marcas_por_tipo():
+    """Para cada tipo, las marcas comunes + las que ya están cargadas, para sugerir al tipear.
+
+    En la lancha es la marca del motor: Yamaha, Mercury…
+    """
+    cargadas = {tipo: set() for tipo in TIPOS_VEHICULO}
+    for tipo, marca in db.session.query(Vehiculo.tipo, Vehiculo.marca).distinct():
+        if marca and tipo in cargadas:
+            cargadas[tipo].add(marca)
+    return {tipo: sorted(set(MARCAS_SUGERIDAS[tipo]) | cargadas[tipo], key=str.lower) for tipo in TIPOS_VEHICULO}
+
+
+def tipo_del_formulario(prefijo=""):
+    tipo = request.form.get(prefijo + "tipo")
+    return tipo if tipo in TIPOS_VEHICULO else "Auto"
 
 
 def _cargar_cliente(cliente):
@@ -52,23 +73,27 @@ def _cargar_cliente(cliente):
 
 def _cargar_vehiculo(vehiculo, prefijo=""):
     """Pasa el formulario al vehículo. Devuelve la lista de errores."""
+    vehiculo.tipo = tipo_del_formulario(prefijo)
+    que = TIPOS_VEHICULO[vehiculo.tipo]["patente"].lower()  # patente o matrícula
     patente = normalizar_patente(_texto("patente", prefijo))
     errores = []
     if not patente:
-        errores.append("La patente es obligatoria.")
-    elif not patente_valida(patente):
-        errores.append(f"«{patente}» no tiene formato de patente. Va {FORMATOS_PATENTE}.")
-    elif patente != SIN_PATENTE:  # puede haber más de un auto sin chapa
+        errores.append(f"La {que} es obligatoria.")
+    elif not patente_valida(patente, vehiculo.tipo):
+        errores.append(f"«{patente}» no tiene formato de {que}. Va {formatos_patente(vehiculo.tipo)}.")
+    elif patente != SIN_PATENTE:  # puede haber más de uno sin chapa
         with db.session.no_autoflush:
             duplicado = Vehiculo.query.filter(Vehiculo.patente == patente, Vehiculo.id != vehiculo.id).first()
         if duplicado:
             dueno = f" a nombre de {duplicado.cliente.nombre}" if duplicado.cliente else ""
-            errores.append(f"La patente {patente} ya está cargada{dueno}.")
+            errores.append(f"La {que} {patente} ya está cargada{dueno}.")
     vehiculo.patente = patente
-    for campo in CAMPOS_VEHICULO:
-        setattr(vehiculo, campo, _texto(campo, prefijo))
+    campos = CAMPOS_VEHICULO[vehiculo.tipo]
+    for campo in TODOS_LOS_CAMPOS:
+        setattr(vehiculo, campo, _texto(campo, prefijo) if campo in campos else None)
     vehiculo.anio = _entero("anio", prefijo)
     vehiculo.kilometraje = _entero("kilometraje", prefijo)
+    vehiculo.anio_motor = _entero("anio_motor", prefijo) if vehiculo.es_lancha else None
     return errores
 
 
@@ -197,20 +222,27 @@ def eliminar(id):
 @bp.route("/vehiculos")
 def vehiculos():
     q = request.args.get("q", "").strip()
+    tipo = request.args.get("tipo", "")
     consulta = Vehiculo.query.outerjoin(Cliente)
+    if tipo in TIPOS_VEHICULO:
+        consulta = consulta.filter(Vehiculo.tipo == tipo)
+    else:
+        tipo = ""
     for palabra in q.split():
         like = f"%{sin_acentos(palabra)}%"
         consulta = consulta.filter(or_(
             _como(Vehiculo.patente, like), _como(Vehiculo.marca, like),
             _como(Vehiculo.modelo, like), _como(Vehiculo.color, like),
-            _como(Vehiculo.motor, like), _como(Cliente.nombre, like)))
+            _como(Vehiculo.motor, like), _como(Vehiculo.nombre, like),
+            _como(Vehiculo.casco, like), _como(Cliente.nombre, like)))
     # Sin elegir nada: el último vehículo que se cargó, arriba de todo
     orden = request.args.get("orden", "") or "id"
     direccion = "asc" if request.args.get("dir") == "asc" else "desc"
     vehiculos = _ordenar(consulta, ORDENES_VEHICULO, orden, direccion, Vehiculo.id.desc()).all()
     plantilla = "clientes/_tabla_vehiculos.html" if request.headers.get("HX-Request") else "clientes/vehiculos.html"
-    return render_template(plantilla, vehiculos=vehiculos, q=q, total=Vehiculo.query.count(),
-                           orden=orden if orden in ORDENES_VEHICULO else "", direccion=direccion)
+    cuantos = dict(db.session.query(Vehiculo.tipo, func.count(Vehiculo.id)).group_by(Vehiculo.tipo).all())
+    return render_template(plantilla, vehiculos=vehiculos, q=q, total=Vehiculo.query.count(), tipo=tipo,
+                           cuantos=cuantos, orden=orden if orden in ORDENES_VEHICULO else "", direccion=direccion)
 
 
 @bp.route("/vehiculos/<int:id>")
@@ -228,7 +260,7 @@ def vehiculo_form(cliente_id=None, id=None):
     if id:
         vehiculo = db.get_or_404(Vehiculo, id)
     else:
-        vehiculo = Vehiculo(cliente_id=cliente_id)
+        vehiculo = Vehiculo(cliente_id=cliente_id, tipo=request.args.get("tipo") if request.args.get("tipo") in TIPOS_VEHICULO else "Auto")
     if request.method == "POST":
         errores = _cargar_vehiculo(vehiculo)
         nuevo_dueno = request.form.get("cliente_id", type=int)
@@ -244,10 +276,12 @@ def vehiculo_form(cliente_id=None, id=None):
         else:
             db.session.add(vehiculo)
             db.session.commit()
-            flash(f"Vehículo {vehiculo.patente} guardado.", "ok")
+            flash(f"{vehiculo.tipo} {vehiculo.patente} guardada." if vehiculo.tipo != "Auto"
+                  else f"Vehículo {vehiculo.patente} guardado.", "ok")
             return redirect(url_for(".vehiculo_detalle", id=vehiculo.id))
     clientes = Cliente.query.order_by(func.lower(Cliente.nombre)).all()
-    return render_template("clientes/vehiculo_form.html", vehiculo=vehiculo, clientes=clientes, marcas=_marcas(),
+    return render_template("clientes/vehiculo_form.html", vehiculo=vehiculo, clientes=clientes,
+                           marcas=marcas_por_tipo(), tipos=TIPOS_VEHICULO,
                            dueno=db.session.get(Cliente, vehiculo.cliente_id) if vehiculo.cliente_id else None)
 
 

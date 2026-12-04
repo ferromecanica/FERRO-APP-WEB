@@ -19,47 +19,71 @@
   <div class="card-body form-grid">
     {% if ot.id %}
       <div class="full"><label>Vehículo</label>
-        <div>{% with patente=ot.vehiculo.patente %}{% include "partials/_patente.html" %}{% endwith %} {{ ot.vehiculo.descripcion }}</div></div>
+        <div>{% with patente=ot.vehiculo.patente %}{% include "partials/_patente.html" %}{% endwith %}
+          {% if ot.vehiculo.tipo != 'Auto' %}<i class="fa-solid {{ ot.vehiculo.icono }} muted"></i>{% endif %} {{ ot.vehiculo.descripcion }}</div></div>
       {% with valor=f.get('cliente', ot.cliente.etiqueta if ot.cliente else ''), obligatorio=False %}{% include "ot/_cliente_picker.html" %}{% endwith %}
     {% else %}
       {# ───── Vehículo ───── #}
       {% set v_nuevo = f.get('v_nuevo') %}
-      <div class="full"><label>Patente *</label>
+      <div class="full"><label>Patente o matrícula *</label>
         <div class="input-group">
           <input id="patente" name="patente" list="lista-vehiculos" {{ 'disabled' if v_nuevo else 'required autofocus' }}
-                 value="{{ f.get('patente', vehiculo.patente if vehiculo else '') }}" placeholder="Buscá la patente…" class="input-patente">
+                 value="{{ f.get('patente', vehiculo.patente if vehiculo else '') }}" placeholder="Buscá la patente o matrícula…" class="input-patente">
           <button type="button" class="btn" id="btn-vehiculo-nuevo" title="Dar de alta un vehículo nuevo"><i class="fa-solid fa-plus"></i> Vehículo nuevo</button>
         </div>
         <datalist id="lista-vehiculos">
-          {% for v in vehiculos %}<option value="{{ v.patente }}">{{ v.marca or '' }} {{ v.modelo or '' }}{% if v.cliente %} · {{ v.cliente.nombre }}{% endif %}</option>{% endfor %}
+          {% for v in vehiculos %}<option value="{{ v.patente }}">{% if v.tipo != 'Auto' %}{{ v.tipo }} · {% endif %}{{ v.corto or '' }}{% if v.cliente %} · {{ v.cliente.nombre }}{% endif %}</option>{% endfor %}
         </datalist>
         <div id="vehiculo-info" class="hint"></div>
       </div>
       <div id="vehiculo-nuevo" class="full sub-alta" {{ '' if v_nuevo else 'hidden' }}>
         <input type="hidden" name="v_nuevo" value="1" {{ '' if v_nuevo else 'disabled' }}>
-        <div class="sub-alta-titulo"><span><i class="fa-solid fa-car-side"></i> Vehículo nuevo</span>
+        <div class="sub-alta-titulo"><span><i class="fa-solid fa-plus"></i> Vehículo nuevo</span>
           <button type="button" class="btn-icon" id="cerrar-vehiculo-nuevo" title="Cancelar y buscar una patente cargada"><i class="fa-solid fa-xmark"></i></button></div>
+        {% set v_tipo = f.get('v_tipo', 'Auto') %}
+        {% macro solo(tipos) -%}data-solo="{{ tipos }}"{{ ' hidden' if v_tipo not in tipos.split() }}{%- endmacro %}
+        <div class="filters" style="margin-bottom:10px">
+          {% for t, datos in tipos.items() %}<label class="chip-radio"><input type="radio" name="v_tipo" value="{{ t }}" {{ 'checked' if t == v_tipo }}>
+            <i class="fa-solid {{ datos.icono }}"></i> {{ t }}</label>{% endfor %}
+        </div>
         <div class="form-grid-4">
-          <div><label>Patente *</label><input id="v_patente" name="v_patente" value="{{ f.get('v_patente', '') }}" placeholder="AB123CD" class="input-patente"></div>
-          <div><label>Marca</label><input name="v_marca" list="lista-marcas" value="{{ f.get('v_marca', '') }}">
-            <datalist id="lista-marcas">{% for m in marcas %}<option value="{{ m }}">{% endfor %}</datalist></div>
-          <div><label>Modelo</label><input name="v_modelo" value="{{ f.get('v_modelo', '') }}"></div>
-          <div><label>Año</label><input name="v_anio" inputmode="numeric" maxlength="4" value="{{ f.get('v_anio', '') }}"></div>
-          <div><label>Motor</label><input name="v_motor" value="{{ f.get('v_motor', '') }}" placeholder="1.6"></div>
+          <div {{ solo('Lancha') }}><label>Nombre</label><input name="v_nombre" value="{{ f.get('v_nombre', '') }}" placeholder="Nemo"></div>
+          <div><label><span {{ solo('Auto Moto') }}>Patente</span><span {{ solo('Lancha') }}>Matrícula</span> *</label>
+            <input id="v_patente" name="v_patente" value="{{ f.get('v_patente', '') }}" placeholder="AB123CD" class="input-patente"
+                   data-ph-auto="AB123CD" data-ph-moto="A123BCD" data-ph-lancha="REY 017018"></div>
+          <div {{ solo('Lancha') }}><label>Casco</label><input name="v_casco" value="{{ f.get('v_casco', '') }}" placeholder="Campanili 590"></div>
+          <div><label><span {{ solo('Auto Moto') }}>Marca</span><span {{ solo('Lancha') }}>Marca del motor</span></label>
+            <input name="v_marca" list="lista-marcas-{{ v_tipo }}" data-lista="lista-marcas" value="{{ f.get('v_marca', '') }}" data-ph-lancha="Yamaha, Mercury…">
+            {% for t, lista in marcas.items() %}<datalist id="lista-marcas-{{ t }}">{% for m in lista %}<option value="{{ m }}">{% endfor %}</datalist>{% endfor %}</div>
+          <div><label><span {{ solo('Auto Moto') }}>Modelo</span><span {{ solo('Lancha') }}>Modelo del motor</span></label>
+            <input name="v_modelo" value="{{ f.get('v_modelo', '') }}" data-ph-lancha="F90, Optimax…"></div>
+          <div {{ solo('Lancha') }}><label>Potencia</label><input name="v_potencia" value="{{ f.get('v_potencia', '') }}" placeholder="90 HP"></div>
+          <div><label><span {{ solo('Auto Moto') }}>Año</span><span {{ solo('Lancha') }}>Año de la lancha</span></label>
+            <input name="v_anio" inputmode="numeric" maxlength="4" value="{{ f.get('v_anio', '') }}"></div>
+          <div {{ solo('Auto Moto') }}><label><span {{ solo('Auto') }}>Motor</span><span {{ solo('Moto') }}>Cilindrada</span></label>
+            <input name="v_motor" value="{{ f.get('v_motor', '') }}" data-ph-auto="1.6" data-ph-moto="150 cc"></div>
         </div>
         <div id="v_patente-info" class="hint"></div>
-        <div class="muted small">El resto de los datos se completa en Vehículos.</div>
+        <div class="muted small">El resto de los datos se completa después, en la ficha.</div>
       </div>
 
       {# ───── Cliente ───── #}
       {% with valor=f.get('cliente', vehiculo.cliente.etiqueta if vehiculo and vehiculo.cliente else ''), obligatorio=False %}{% include "ot/_cliente_picker.html" %}{% endwith %}
     {% endif %}
 
+    {# En la lancha: ¿es del motor o del resto de la embarcación? #}
+    {% set es_lancha = (ot.vehiculo or vehiculo) and (ot.vehiculo or vehiculo).es_lancha %}
+    <div class="full" id="area-lancha" {{ '' if es_lancha or f.get('area') else 'hidden' }}><label>Servicio *</label>
+      <div class="filters">
+        {% for a in areas %}<label class="chip-radio"><input type="radio" name="area" value="{{ a }}" {{ 'checked' if a == f.get('area', ot.area) }}>
+          {{ 'Servicio motor' if a == 'Motor' else 'Servicio general' }}</label>{% endfor %}
+      </div>
+      <div class="muted small">Motor: service y reparación, con las horas de marcha. General: instrumental, comandos, fibra, herrajes.</div></div>
     <div><label>Fecha de ingreso</label><input type="date" name="fecha_ingreso" value="{{ f.get('fecha_ingreso', (ot.fecha_ingreso or hoy).isoformat()) }}"></div>
-    <div><label>Km de entrada</label><input id="km" name="km_entrada" inputmode="numeric" value="{{ f.get('km_entrada', ot.km_entrada or '') }}"
+    <div><label id="km-titulo">{{ 'Horas de marcha' if es_lancha else 'Km de entrada' }}</label><input id="km" name="km_entrada" inputmode="numeric" value="{{ f.get('km_entrada', ot.km_entrada or '') }}"
          placeholder="{{ vehiculo.kilometraje if vehiculo and vehiculo.kilometraje else '' }}"></div>
     <div class="full"><label>Qué trae / trabajo a realizar *</label>
-      <textarea name="detalle" required placeholder="Ej.: Service 10.000 km, ruido en tren delantero…">{{ f.get('detalle', ot.detalle or '') }}</textarea></div>
+      <textarea name="detalle" required placeholder="{{ 'Ej.: Service 100 horas, cambio de impeller, el trim no sube…' if es_lancha else 'Ej.: Service 10.000 km, ruido en tren delantero…' }}">{{ f.get('detalle', ot.detalle or '') }}</textarea></div>
     <div><label>Presupuesto inicial</label><input name="presupuesto_cliente" inputmode="decimal" class="plata"
          value="{{ f.get('presupuesto_cliente', (ot.presupuesto_cliente | numero) if ot.presupuesto_cliente else '') }}" placeholder="$"></div>
   </div>
@@ -69,8 +93,21 @@
   </div>
 </form>
 
+<script src="{{ url_for('static', filename='js/tipo_vehiculo.js') }}"></script>
 <script>
+// Lancha: pide servicio motor o general, y el uso va en horas de marcha
+function ferroTipoOT(tipo) {
+  var area = document.getElementById('area-lancha'), lancha = tipo === 'Lancha';
+  area.hidden = !lancha;
+  area.querySelectorAll('input').forEach(function (r) { r.disabled = !lancha; r.required = lancha; });
+  document.getElementById('km-titulo').textContent = lancha ? 'Horas de marcha' : 'Km de entrada';
+  document.querySelector('textarea[name="detalle"]').placeholder = lancha
+    ? 'Ej.: Service 100 horas, cambio de impeller, el trim no sube…'
+    : 'Ej.: Service 10.000 km, ruido en tren delantero…';
+}
 (function () {
+  var area = document.getElementById('area-lancha');
+  if (!area.hidden) ferroTipoOT('Lancha');
   var picker = FerroClientePicker();
   var cliente = picker.input;
   var patente = document.getElementById('patente');
@@ -80,10 +117,15 @@
   var vPatente = document.getElementById('v_patente'), vPatenteInfo = document.getElementById('v_patente-info');
   var km = document.getElementById('km');
   var pedido = 0;
+  var tipoNuevo = FerroTipoVehiculo(caja, Array.prototype.slice.call(caja.querySelectorAll('input[name="v_tipo"]')));
+  caja.querySelectorAll('input[name="v_tipo"]').forEach(function (r) {
+    r.addEventListener('change', function () { ferroTipoOT(tipoNuevo.tipo()); revisarPatenteNueva(); });
+  });
 
   function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
   function consultar(p) {
-    return fetch('{{ url_for("ot.vehiculo_info") }}?patente=' + encodeURIComponent(p)).then(function (r) { return r.json(); });
+    var tipo = caja.hidden ? '' : '&tipo=' + tipoNuevo.tipo();
+    return fetch('{{ url_for("ot.vehiculo_info") }}?patente=' + encodeURIComponent(p) + tipo).then(function (r) { return r.json(); });
   }
 
   function estadoCliente(existe, dueno) {
@@ -102,12 +144,14 @@
       if (n !== pedido) return;
       if (d.existe) {
         vInfo.innerHTML = '<i class="fa-solid fa-circle-check" style="color:var(--ok)"></i> ' + esc(d.descripcion || 'Vehículo cargado') +
-          (d.km ? ' · ' + d.km.toLocaleString('es-AR') + ' km' : '') + (d.cliente ? '' : ' · <em>sin dueño asignado</em>') +
+          (d.km ? ' · ' + d.km.toLocaleString('es-AR') + ' ' + d.unidad : '') + (d.cliente ? '' : ' · <em>sin dueño asignado</em>') +
           (d.turno ? '<div style="margin-top:4px"><i class="fa-regular fa-calendar-check" style="color:var(--accent)"></i> ' +
             'Tiene turno ' + esc(d.turno.texto) + ': al abrir la OT queda ingresado.</div>' : '');
         if (d.cliente && !picker.enAlta() && (!cliente.value || picker.existe(cliente.value))) cliente.value = d.cliente;
         if (d.km) km.placeholder = d.km;
+        ferroTipoOT(d.tipo);
       } else {
+        ferroTipoOT('Auto');
         vInfo.innerHTML = '<i class="fa-solid fa-circle-exclamation" style="color:var(--warn)"></i> No está cargada. Si es un auto nuevo, tocá <strong>+ Vehículo nuevo</strong>.';
       }
       estadoCliente(d.existe, d.cliente);
@@ -122,7 +166,7 @@
       if (vPatente.value.trim() !== p) return;
       vPatenteInfo.innerHTML = d.existe
         ? '<i class="fa-solid fa-circle-exclamation" style="color:var(--danger)"></i> Esa patente ya está cargada (' + esc(d.descripcion || '') + '): cerrá este recuadro y buscala arriba.'
-        : (d.valida ? '' : 'La patente no parece válida.');
+        : (d.valida ? '' : (tipoNuevo.tipo() === 'Lancha' ? 'La matrícula no parece válida.' : 'La patente no parece válida.'));
     });
   }
 
@@ -134,10 +178,12 @@
     patente.required = !activo;
     if (activo) {
       patente.value = ''; vInfo.textContent = '';
+      tipoNuevo.aplicar(tipoNuevo.tipo());
       vPatente.focus();
     } else {
       patente.focus();
     }
+    ferroTipoOT(activo ? tipoNuevo.tipo() : 'Auto');
     estadoCliente(false, null);
   }
 

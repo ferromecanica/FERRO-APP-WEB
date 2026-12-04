@@ -97,6 +97,54 @@ class Cliente(TimestampMixin, db.Model):
         return f"{self.nombre} · {self.codigo}"
 
 
+# El checklist de service: (columna, columna del detalle)
+CHECKLIST_CAMPOS = [
+    ("aceite_motor", "aceite_motor_detalle"),
+    ("aceite_caja", "aceite_caja_detalle"),
+    ("aceite_diferencial", "aceite_diferencial_detalle"),
+    ("filtro_aceite", None),
+    ("filtro_aire", None),
+    ("filtro_habitaculo", None),
+    ("filtro_combustible", None),
+    ("scaneo", None),
+]
+
+# Qué cambia según lo que entra al taller. En el checklist, lo que no figura no
+# corresponde a ese tipo (la moto no tiene diferencial; la lancha, ni habitáculo
+# ni escaneo por ahora) y la misma columna puede tener otro nombre: en la lancha
+# el aceite de caja es el de la pata.
+TIPOS_VEHICULO = {
+    "Auto": {
+        "icono": "fa-car-side", "patente": "Patente", "unidad": "km", "uso": "Kilometraje",
+        "checklist": {
+            "aceite_motor": "Aceite de motor", "aceite_caja": "Aceite de caja",
+            "aceite_diferencial": "Aceite de diferencial", "filtro_aceite": "Filtro de aceite",
+            "filtro_aire": "Filtro de aire", "filtro_habitaculo": "Filtro de habitáculo",
+            "filtro_combustible": "Filtro de combustible", "scaneo": "Escaneo",
+        },
+    },
+    "Moto": {
+        "icono": "fa-motorcycle", "patente": "Patente", "unidad": "km", "uso": "Kilometraje",
+        "checklist": {
+            "aceite_motor": "Aceite de motor", "aceite_caja": "Aceite de transmisión",
+            "filtro_aceite": "Filtro de aceite", "filtro_aire": "Filtro de aire",
+            "filtro_combustible": "Filtro de combustible", "scaneo": "Escaneo",
+        },
+    },
+    "Lancha": {
+        "icono": "fa-ship", "patente": "Matrícula", "unidad": "hs", "uso": "Horas de marcha",
+        "checklist": {
+            "aceite_motor": "Aceite de motor", "aceite_caja": "Aceite de pata",
+            "filtro_aceite": "Filtro de aceite", "filtro_combustible": "Filtro de combustible / separador",
+        },
+    },
+}
+
+# En la lancha la OT es del motor (service, con horas de marcha) o del resto de
+# la embarcación (instrumental, comandos, fibra, herrajes)
+AREAS_LANCHA = ["Motor", "General"]
+
+
 class Vehiculo(TimestampMixin, db.Model):
     # La patente es única, salvo SIN PATENTE: de esos puede haber varios (0 km,
     # chapa perdida, sin papeles), así que el índice los deja afuera
@@ -106,11 +154,15 @@ class Vehiculo(TimestampMixin, db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    patente = db.Column(db.String(10), nullable=False)
+    # Auto, Moto o Lancha. Las tres usan las mismas columnas con otro nombre:
+    # en la lancha la patente es la matrícula, el kilometraje son las horas de
+    # marcha, marca y modelo son los del motor, y el año es el del casco.
+    tipo = db.Column(db.String(10), nullable=False, default="Auto", server_default="Auto")
+    patente = db.Column(db.String(12), nullable=False)
     cliente_id = db.Column(db.Integer, db.ForeignKey("cliente.id"))  # puede no tener dueño asignado todavía
     marca = db.Column(db.String(40))
     modelo = db.Column(db.String(60))
-    motor = db.Column(db.String(40))
+    motor = db.Column(db.String(40))  # en la moto, la cilindrada
     traccion = db.Column(db.String(20))
     color = db.Column(db.String(30))
     anio = db.Column(db.Integer)
@@ -118,6 +170,11 @@ class Vehiculo(TimestampMixin, db.Model):
     vin = db.Column(db.String(30))
     ecu_marca = db.Column(db.String(40))
     ecu_modelo = db.Column(db.String(60))
+    # Solo lanchas
+    nombre = db.Column(db.String(60))      # nombre de la embarcación
+    casco = db.Column(db.String(80))       # astillero y modelo: Campanili 590
+    potencia = db.Column(db.String(20))    # del motor: 90 HP
+    anio_motor = db.Column(db.Integer)
 
     cliente = db.relationship("Cliente", back_populates="vehiculos")
     ordenes = db.relationship("OrdenTrabajo", back_populates="vehiculo", order_by="OrdenTrabajo.id.desc()")
@@ -127,8 +184,49 @@ class Vehiculo(TimestampMixin, db.Model):
         return f"VEH-{self.id:03d}"
 
     @property
+    def es_lancha(self):
+        return self.tipo == "Lancha"
+
+    @property
+    def es_moto(self):
+        return self.tipo == "Moto"
+
+    @property
+    def datos_tipo(self):
+        return TIPOS_VEHICULO.get(self.tipo) or TIPOS_VEHICULO["Auto"]
+
+    @property
+    def icono(self):
+        return self.datos_tipo["icono"]
+
+    @property
+    def unidad(self):
+        """Cómo se mide el uso: km, o horas de marcha en la lancha."""
+        return self.datos_tipo["unidad"]
+
+    @property
+    def motor_lancha(self):
+        """Yamaha F90 90 HP."""
+        return " ".join(p for p in [self.marca, self.modelo, self.potencia] if p)
+
+    @property
     def descripcion(self):
+        if self.es_lancha:
+            return " · ".join(p for p in [self.nombre, self.casco, self.motor_lancha] if p)
         return " ".join(p for p in [self.marca, self.modelo, self.motor] if p)
+
+    @property
+    def corto(self):
+        """Lo que entra debajo de la chapa en un listado."""
+        if self.es_lancha:
+            return self.nombre or self.casco or self.motor_lancha
+        return " ".join(p for p in [self.marca, self.modelo] if p)
+
+    @property
+    def checklist(self):
+        """Los ítems del service que corresponden a este tipo, con su nombre."""
+        return [(campo, nombre, detalle) for campo, detalle in CHECKLIST_CAMPOS
+                if (nombre := self.datos_tipo["checklist"].get(campo))]
 
 
 # ─────────────────────────────────── Turnos ─────────────────────────────────
@@ -189,7 +287,8 @@ class OrdenTrabajo(TimestampMixin, db.Model):
     vehiculo_id = db.Column(db.Integer, db.ForeignKey("vehiculo.id"), nullable=False)
     turno_id = db.Column(db.Integer, db.ForeignKey("turno.id"))
     fecha_ingreso = db.Column(db.Date, default=date.today, nullable=False)
-    km_entrada = db.Column(db.Integer)
+    km_entrada = db.Column(db.Integer)  # en la lancha, horas de marcha
+    area = db.Column(db.String(20))  # solo lanchas: "Motor" o "General" (AREAS_LANCHA)
     detalle = db.Column(db.Text)
     estado = db.Column(db.String(30), default="Pendiente", nullable=False)
     presupuesto_cliente = db.Column(db.Float)

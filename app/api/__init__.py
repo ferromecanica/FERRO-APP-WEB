@@ -74,7 +74,8 @@ def historial():
             ordenes = [ot for ot in ordenes if ot.estado == "Finalizada"]
             return _responder({
                 "cliente": cliente.nombre,
-                "vehiculo": f"{vehiculo.marca or ''} {vehiculo.modelo or ''}".strip(),
+                "vehiculo": (vehiculo.descripcion if vehiculo.es_lancha
+                             else f"{vehiculo.marca or ''} {vehiculo.modelo or ''}".strip()),
                 "historial": [{
                     "fecha": ot.fecha_fin.strftime("%d/%m/%Y") if ot.fecha_fin else "---",
                     "km": ot.km_entrada or "",

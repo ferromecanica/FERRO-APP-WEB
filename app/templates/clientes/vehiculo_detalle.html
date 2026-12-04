@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import estado, vacio %}
-{% block title %}{{ vehiculo.patente }}{% endblock %}
+{% block title %}{{ vehiculo.patente | patente_texto }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow">Vehículo</div>
+  <div><div class="eyebrow"><i class="fa-solid {{ vehiculo.icono }}"></i> {{ 'Vehículo' if vehiculo.tipo == 'Auto' else vehiculo.tipo }}</div>
     <h1>{% with patente=vehiculo.patente, tam='1.35rem' %}{% include "partials/_patente.html" %}{% endwith %}
       <span style="margin-left:8px">{{ vehiculo.descripcion or '' }}</span></h1></div>
   <div class="actions">
@@ -19,13 +19,13 @@
       <div class="card-head"><h2>Historial de trabajos</h2><span class="muted small">{{ vehiculo.ordenes | length }} OT</span></div>
       {% if vehiculo.ordenes %}
       <div class="table-wrap"><table class="lista-movil">
-        <thead><tr><th>OT</th><th>Fecha</th><th class="num">Km</th><th>Trabajo</th><th>Estado</th></tr></thead>
+        <thead><tr><th>OT</th><th>Fecha</th><th class="num">{{ 'Horas' if vehiculo.es_lancha else 'Km' }}</th><th>Trabajo</th><th>Estado</th></tr></thead>
         <tbody>
         {% for ot in vehiculo.ordenes %}
           <tr class="clickable" onclick="location='{{ url_for('ot.detalle', id=ot.id) }}'">
             <td><strong>#{{ ot.id }}</strong></td><td data-titulo="Fecha">{{ ot.fecha_ingreso | fecha }}</td>
-            <td class="num" data-titulo="Km">{{ ot.km_entrada | numero }}</td>
-            <td class="destacado">{{ ot.detalle or '' }}{% if ot.cliente and ot.cliente_id != vehiculo.cliente_id %}<div class="muted small">Dueño anterior: {{ ot.cliente.nombre }}</div>{% endif %}</td>
+            <td class="num" data-titulo="{{ 'Horas' if vehiculo.es_lancha else 'Km' }}">{{ ot.km_entrada | numero }}</td>
+            <td class="destacado">{% if ot.area %}<span class="muted small">Servicio {{ ot.area | lower }} · </span>{% endif %}{{ ot.detalle or '' }}{% if ot.cliente and ot.cliente_id != vehiculo.cliente_id %}<div class="muted small">Dueño anterior: {{ ot.cliente.nombre }}</div>{% endif %}</td>
             <td>{{ estado(ot.estado) }}</td>
           </tr>
         {% endfor %}
@@ -39,8 +39,8 @@
     {% set dias = (ultima[0] - primera[0]).days %}
     <div class="card card-body">
       <h2 style="margin-bottom:6px">Uso</h2>
-      <p style="margin:0">{{ (ultima[1] - primera[1]) | numero }} km en {{ dias }} días
-        {% if dias > 30 %}· <strong>≈ {{ ((ultima[1] - primera[1]) / dias * 30) | numero }} km por mes</strong>{% endif %}</p>
+      <p style="margin:0">{{ (ultima[1] - primera[1]) | uso(vehiculo) }} en {{ dias }} días
+        {% if dias > 30 %}· <strong>≈ {{ ((ultima[1] - primera[1]) / dias * 30) | uso(vehiculo) }} por mes</strong>{% endif %}</p>
     </div>
     {% endif %}
   </div>
@@ -50,15 +50,25 @@
       <dl class="props">
         <dt>Dueño</dt><dd>{% if vehiculo.cliente %}<a href="{{ url_for('clientes.detalle', id=vehiculo.cliente.id) }}">{{ vehiculo.cliente.nombre }}</a>
           {% else %}<span class="muted">Sin asignar</span> · <a href="{{ url_for('clientes.vehiculo_form', id=vehiculo.id) }}">asignar</a>{% endif %}</dd>
+        {% if vehiculo.es_lancha %}
+        <dt>Embarcación</dt><dd>{{ vehiculo.nombre or '—' }}</dd>
+        <dt>Matrícula</dt><dd>{{ vehiculo.patente | patente_texto }}</dd>
+        <dt>Casco</dt><dd>{{ vehiculo.casco or '—' }}</dd>
+        <dt>Año de la lancha</dt><dd>{{ vehiculo.anio or '—' }}</dd>
+        <dt>Motor</dt><dd>{{ vehiculo.motor_lancha or '—' }}</dd>
+        <dt>Año del motor</dt><dd>{{ vehiculo.anio_motor or '—' }}</dd>
+        <dt>Horas de marcha</dt><dd>{{ vehiculo.kilometraje | uso(vehiculo) }}</dd>
+        {% else %}
         <dt>Marca</dt><dd>{{ vehiculo.marca or '—' }}</dd>
         <dt>Modelo</dt><dd>{{ vehiculo.modelo or '—' }}</dd>
-        <dt>Motor</dt><dd>{{ vehiculo.motor or '—' }}</dd>
+        <dt>{{ 'Cilindrada' if vehiculo.es_moto else 'Motor' }}</dt><dd>{{ vehiculo.motor or '—' }}</dd>
         <dt>Año</dt><dd>{{ vehiculo.anio or '—' }}</dd>
         <dt>Km actual</dt><dd>{{ vehiculo.kilometraje | numero }}</dd>
         <dt>Color</dt><dd>{{ vehiculo.color or '—' }}</dd>
-        <dt>Tracción</dt><dd>{{ vehiculo.traccion or '—' }}</dd>
+        {% if not vehiculo.es_moto %}<dt>Tracción</dt><dd>{{ vehiculo.traccion or '—' }}</dd>{% endif %}
         <dt>VIN</dt><dd style="word-break:break-all">{{ vehiculo.vin or '—' }}</dd>
         <dt>ECU</dt><dd>{{ ((vehiculo.ecu_marca or '') ~ ' ' ~ (vehiculo.ecu_modelo or '')).strip() or '—' }}</dd>
+        {% endif %}
       </dl>
     </div>
     <div class="card card-body">
@@ -66,7 +76,7 @@
         <p class="muted small" style="margin:0"><i class="fa-solid fa-lock"></i> No se puede eliminar porque tiene órdenes de trabajo.</p>
       {% else %}
         <form method="post" action="{{ url_for('clientes.vehiculo_eliminar', id=vehiculo.id) }}"
-              data-confirmar="¿Eliminar el vehículo {{ vehiculo.patente }}?" data-confirmar-detalle="{{ vehiculo.descripcion }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
+              data-confirmar="¿Eliminar {{ 'la lancha' if vehiculo.es_lancha else ('la moto' if vehiculo.es_moto else 'el vehículo') }} {{ vehiculo.patente | patente_texto }}?" data-confirmar-detalle="{{ vehiculo.descripcion }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i> Eliminar vehículo</button>
         </form>

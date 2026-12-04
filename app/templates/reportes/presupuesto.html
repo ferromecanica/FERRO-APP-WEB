@@ -50,9 +50,9 @@
           <tr>
             <td style="border:none; width: 50%; padding: 0;"><span class="label">Cliente</span>
               <b style="font-size:13px">{{ p.cliente.nombre }}</b></td>
-            <td style="border:none; width: 50%; padding: 0;"><span class="label">Vehículo / Patente</span>
-              <b style="font-size:13px">{{ p.vehiculo.patente if p.vehiculo else '—' }}</b>
-              <div style="font-size:11px; color:#666; margin-top:2px;">{{ ((p.vehiculo.marca or '') ~ ' ' ~ (p.vehiculo.modelo or '')).strip() if p.vehiculo else '' }}</div></td>
+            <td style="border:none; width: 50%; padding: 0;"><span class="label">{{ 'Embarcación / Matrícula' if p.vehiculo and p.vehiculo.es_lancha else 'Vehículo / Patente' }}</span>
+              <b style="font-size:13px">{{ p.vehiculo.patente | patente_texto if p.vehiculo else '—' }}</b>
+              <div style="font-size:11px; color:#666; margin-top:2px;">{{ p.vehiculo.descripcion if p.vehiculo and p.vehiculo.es_lancha else (((p.vehiculo.marca or '') ~ ' ' ~ (p.vehiculo.modelo or '')).strip() if p.vehiculo else '') }}</div></td>
           </tr>
         </table>
       </div>

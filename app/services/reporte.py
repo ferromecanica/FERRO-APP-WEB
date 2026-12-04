@@ -45,27 +45,26 @@ def armar_html(ot):
         for foto in ot.fotos if foto.en_reporte
     ]
 
+    # El checklist es el del tipo: una moto no tiene diferencial, una lancha tiene aceite de pata
+    items = ot.vehiculo.checklist
+    fluidos = [(nombre, _si_no(getattr(ot, campo)), getattr(ot, detalle))
+               for campo, nombre, detalle in items if detalle]
+    chequeos = [(nombre, _si_no(getattr(ot, campo))) for campo, nombre, detalle in items if not detalle]
+    mitad = (len(chequeos) + 1) // 2
+    izquierda, derecha = chequeos[:mitad], chequeos[mitad:]
+    filas = [(izquierda[i], derecha[i] if i < len(derecha) else ("", "")) for i in range(mitad)]
+
     return render_template(
         "reportes/mantenimiento.html",
         ot=ot,
         taller=taller,
         logo="__LOGO__",
         firma="__FIRMA__",
-        fluidos=[
-            ("Aceite motor", _si_no(ot.aceite_motor), ot.aceite_motor_detalle),
-            ("Aceite caja", _si_no(ot.aceite_caja), ot.aceite_caja_detalle),
-            ("Aceite diferencial", _si_no(ot.aceite_diferencial), ot.aceite_diferencial_detalle),
-        ],
-        filtros1=[
-            ("Filtro Aceite", _si_no(ot.filtro_aceite)),
-            ("Filtro Aire", _si_no(ot.filtro_aire)),
-            ("Filtro Habitáculo", _si_no(ot.filtro_habitaculo)),
-        ],
-        filtros2=[
-            ("Filtro Combustible", _si_no(ot.filtro_combustible)),
-            ("Scaneo", _si_no(ot.scaneo)),
-            ("", ""),
-        ],
+        fluidos=fluidos,
+        chequeos=filas,
+        # El servicio general de una lancha (fibra, herrajes, instrumental) no es un
+        # service del motor: no lleva checklist ni horas de marcha
+        con_service=not (ot.vehiculo.es_lancha and ot.area == "General"),
         fotos=fotos,
     )
 
