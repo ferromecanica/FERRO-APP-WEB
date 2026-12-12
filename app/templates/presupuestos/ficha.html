@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import estado as badge, vacio %}
+{% from "partials/macros.html" import estado as badge, vacio, form_descuento %}
 {% block title %}Presupuesto {{ p.id }}{% endblock %}
 {% macro encabezado(icono, titulo, extra='') -%}
   <div class="card-head seccion"><h2><i class="fa-solid {{ icono }}"></i> {{ titulo }}</h2><span class="muted small">{{ extra }}</span></div>
@@ -70,8 +70,9 @@
           <tr id="item-{{ i.id }}">
             <td class="izq">{{ i.descripcion }}{% if i.repuesto_id %}<div class="muted small">#{{ i.repuesto_id }} · del stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
-            <td class="num" data-titulo="Precio">{{ i.precio_unitario | pesos }}</td>
-            <td class="num" data-titulo="Subtotal"><strong>{{ i.subtotal | pesos }}</strong></td>
+            <td class="num" data-titulo="Precio">{{ i.precio_unitario | pesos }}
+              {%- if i.descuento %}<div class="desc-renglon">−{{ i.descuento | porcentaje }}</div>{% endif %}</td>
+            <td class="num" data-titulo="Subtotal">{% if i.descuento %}<s class="muted small">{{ i.subtotal_lista | pesos }}</s> {% endif %}<strong>{{ i.subtotal | pesos }}</strong></td>
             <td class="num hide-sm muted solo-escritorio" data-titulo="Costo">{{ i.subtotal_costo | pesos }}</td>
             {% if editable %}
             <td class="num"><span class="acciones-fila">
@@ -89,6 +90,7 @@
               <div class="c-cant"><label>Cant.</label><input name="cantidad" inputmode="decimal" value="{{ i.cantidad | numero(2) | replace(',00', '') }}"></div>
               <div class="c-plata"><label>Precio</label><input name="precio" inputmode="decimal" class="plata" value="{{ i.precio_unitario | numero(2) }}"></div>
               <div class="c-plata"><label>Costo</label><input name="costo" inputmode="decimal" class="plata" value="{{ i.costo_unitario | numero(2) if i.costo_unitario else '' }}"></div>
+              <div class="c-cant"><label>Desc. %</label><input name="descuento" inputmode="decimal" value="{{ i.descuento | numero(1) | replace(',0', '') if i.descuento else '' }}" placeholder="0"></div>
               <div class="c-btn"><span class="acciones-edicion"><button class="btn btn-primary btn-sm"><i class="fa-solid fa-check"></i> Guardar</button>
                 <button type="button" class="btn btn-sm" data-cancelar>Cancelar</button></span></div>
             </form>
@@ -155,7 +157,12 @@
           <dt>Repuestos</dt><dd class="num">{{ p.total_repuestos | pesos }}</dd>
           <dt>Mano de obra</dt><dd class="num">{{ p.costo_mano_obra | pesos }}
             {% if p.modo_mano_obra != 'Por monto' and p.horas_mano_obra %}<div class="muted small">{{ p.horas_mano_obra | numero(1) }} h × {{ p.valor_hora | pesos }}</div>{% endif %}</dd>
+          {% if p.monto_descuento %}
+          <dt>Subtotal</dt><dd class="num">{{ p.subtotal | pesos }}</dd>
+          <dt>Descuento{% if p.descuento_tipo == '%' %} {{ p.descuento_valor | porcentaje }}{% endif %}</dt><dd class="num descuento">− {{ p.monto_descuento | pesos }}</dd>
+          {% endif %}
         </dl>
+        {% if editable %}{{ form_descuento(url_for('presupuestos.descuento', id=p.id), p.descuento_tipo, p.descuento_valor) }}{% endif %}
         <div class="precio-final"><span>Total</span><strong>{{ p.total | pesos }}</strong></div>
         <dl class="props totales" style="margin-top:14px">
           <dt>Costo de materiales</dt><dd class="num">{{ p.costo_materiales | pesos }}</dd>

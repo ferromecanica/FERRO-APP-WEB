@@ -18,9 +18,10 @@ from ..models import (
     PresupuestoTrabajo,
     Repuesto,
     Vehiculo,
+    monto_descuento,
 )
 from ..services.stock import buscar_repuesto, para_elegir
-from ..validaciones import numero_ar
+from ..validaciones import descuento_ar, numero_ar
 
 bp = Blueprint("cotizador", __name__)
 
@@ -45,15 +46,22 @@ def _guardar(coti):
     session.modified = True
 
 
+def _subtotal_item(i):
+    """Lo que se cobra del renglón, con su descuento (las cotizaciones viejas no lo tienen)."""
+    return i["cantidad"] * i["precio"] * (1 - (i.get("descuento") or 0) / 100)
+
+
 def _totales(coti):
     valor_hora = ConfigTaller.get().valor_hora or 0
-    repuestos = sum(i["cantidad"] * i["precio"] for i in coti["items"])
+    repuestos = sum(_subtotal_item(i) for i in coti["items"])
     costo = sum(i["cantidad"] * i["costo"] for i in coti["items"])
     mano_obra = (coti["horas"] * valor_hora) if coti["modo_mo"] == "horas" else coti["monto_mo"]
-    total = repuestos + mano_obra
+    subtotal = repuestos + mano_obra
+    descuento = monto_descuento(subtotal, coti.get("desc_tipo", "%"), coti.get("desc_valor"))
+    total = subtotal - descuento
     return {
         "valor_hora": valor_hora, "repuestos": repuestos, "costo": costo, "mano_obra": mano_obra,
-        "total": total, "ganancia": total - costo,
+        "subtotal": subtotal, "descuento": descuento, "total": total, "ganancia": total - costo,
         "margen": (total - costo) / total * 100 if total else 0,
     }
 
@@ -127,10 +135,14 @@ def item_editar(iid):
         if item["id"] == iid:
             cantidad = numero_ar(request.form.get("cantidad"))
             precio = numero_ar(request.form.get("precio"))
+            descuento, error = descuento_ar(request.form.get("descuento"))
             if not cantidad or cantidad <= 0 or precio is None:
                 flash("Revisá cantidad y precio.", "error")
+            elif error:
+                flash(error, "error")
             else:
                 item.update(cantidad=cantidad, precio=precio, costo=numero_ar(request.form.get("costo")) or 0,
+                            descuento=descuento,
                             descripcion=request.form.get("descripcion", item["descripcion"]).strip() or item["descripcion"])
                 _guardar(coti)
             break
@@ -153,6 +165,22 @@ def mano_obra():
     coti["monto_mo"] = numero_ar(request.form.get("monto_mo")) or 0
     _guardar(coti)
     return redirect(url_for(".inicio") + "#mano-obra")
+
+
+@bp.route("/descuento", methods=["POST"])
+def descuento():
+    """Descuento sobre el total, en porcentaje o en pesos."""
+    coti = _cotizacion()
+    tipo = "$" if request.form.get("tipo") == "$" else "%"
+    valor, error = (None, None) if request.form.get("quitar") else descuento_ar(request.form.get("valor"), tipo)
+    if not error and tipo == "$" and valor and valor > _totales(coti)["subtotal"]:
+        error = "El descuento es más grande que el total."
+    if error:
+        flash(error, "error")
+    else:
+        coti["desc_tipo"], coti["desc_valor"] = tipo, valor
+        _guardar(coti)
+    return redirect(url_for(".inicio") + "#resultado")
 
 
 @bp.route("/pasar-a-presupuesto", methods=["POST"])
@@ -180,13 +208,15 @@ def pasar_a_presupuesto():
         mostrar_precios_detalle=True, valor_hora=t["valor_hora"],
         modo_mano_obra="Por monto" if coti["modo_mo"] == "monto" else "Por horas",
         horas_mano_obra=coti["horas"], monto_fijo_mo=coti["monto_mo"],
+        descuento_tipo=coti.get("desc_tipo", "%"), descuento_valor=coti.get("desc_valor"),
     )
     db.session.add(p)
     for texto in trabajos:
         db.session.add(PresupuestoTrabajo(presupuesto=p, descripcion=texto))
     for i in coti["items"]:
         db.session.add(PresupuestoItem(presupuesto=p, repuesto_id=i["repuesto_id"], descripcion=i["descripcion"],
-                                       cantidad=i["cantidad"], precio_unitario=i["precio"], costo_unitario=i["costo"]))
+                                       cantidad=i["cantidad"], precio_unitario=i["precio"], costo_unitario=i["costo"],
+                                       descuento=i.get("descuento")))
     db.session.commit()
     session.pop("cotizacion", None)
     flash(f"Presupuesto #{p.id} creado con lo cotizado.", "ok")

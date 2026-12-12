@@ -17,3 +17,21 @@
       title="Ordenar por {{ texto | lower }}">{{ texto }}<i
       class="fa-solid {{ ('fa-arrow-down-long' if direccion == 'desc' else 'fa-arrow-up-long') if orden == col else 'fa-sort' }} flecha"></i></th>
 {%- endmacro %}
+
+{# Descuento sobre el total (presupuesto y cotizador): un número y si es % o $ #}
+{% macro form_descuento(accion, tipo, valor) -%}
+  <form method="post" action="{{ accion }}" class="form-descuento">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="descuento-valor">Descuento sobre el total</label>
+    <div class="form-descuento-fila">
+      <input name="valor" id="descuento-valor" inputmode="decimal" placeholder="0"
+             value="{{ ((valor | numero(1) | replace(',0', '')) if tipo == '%' else (valor | numero)) if valor else '' }}">
+      <select name="tipo" aria-label="Tipo de descuento">
+        <option value="%" {{ 'selected' if tipo != '$' }}>%</option>
+        <option value="$" {{ 'selected' if tipo == '$' }}>$</option>
+      </select>
+      <button class="btn btn-sm"><i class="fa-solid fa-tag"></i> Aplicar</button>
+      {% if valor %}<button class="btn btn-sm" name="quitar" value="1" title="Quitar el descuento"><i class="fa-solid fa-xmark"></i></button>{% endif %}
+    </div>
+  </form>
+{%- endmacro %}

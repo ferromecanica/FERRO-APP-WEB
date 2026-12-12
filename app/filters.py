@@ -11,6 +11,13 @@ def pesos(valor, decimales=0):
     return f"$ {txt}"
 
 
+def porcentaje(valor):
+    """20 → '20 %', 12.5 → '12,5 %'."""
+    if valor is None:
+        return "—"
+    return f"{numero(valor, 0 if float(valor).is_integer() else 1)} %"
+
+
 def numero(valor, decimales=0):
     if valor is None:
         return "—"
@@ -74,6 +81,7 @@ def register_filters(app):
     app.jinja_env.filters["uso"] = uso
     app.jinja_env.filters["pesos"] = pesos
     app.jinja_env.filters["numero"] = numero
+    app.jinja_env.filters["porcentaje"] = porcentaje
     app.jinja_env.filters["fecha"] = fecha
     app.jinja_env.filters["dia"] = dia
     app.jinja_env.filters["mes_largo"] = mes_largo

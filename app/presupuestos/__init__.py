@@ -18,7 +18,7 @@ from ..models import (
 )
 from ..services import reporte
 from ..services.stock import buscar_repuesto, para_elegir
-from ..validaciones import numero_ar
+from ..validaciones import descuento_ar, numero_ar
 
 bp = Blueprint("presupuestos", __name__)
 
@@ -174,10 +174,13 @@ def item_editar(iid):
     if _editable(pid) is not None:
         cantidad = numero_ar(request.form.get("cantidad"))
         precio = numero_ar(request.form.get("precio"))
+        descuento, error = descuento_ar(request.form.get("descuento"))
         if not cantidad or cantidad <= 0 or precio is None:
             flash("Revisá cantidad y precio.", "error")
+        elif error:
+            flash(error, "error")
         else:
-            item.cantidad, item.precio_unitario = cantidad, precio
+            item.cantidad, item.precio_unitario, item.descuento = cantidad, precio, descuento
             item.costo_unitario = numero_ar(request.form.get("costo")) or 0
             item.descripcion = request.form.get("descripcion", item.descripcion).strip() or item.descripcion
             db.session.commit()
@@ -205,6 +208,24 @@ def mano_obra(id):
     p.valor_hora = numero_ar(request.form.get("valor_hora")) or p.valor_hora or (ConfigTaller.get().valor_hora or 0)
     db.session.commit()
     return _volver(id, "mano-obra")
+
+
+@bp.route("/<int:id>/descuento", methods=["POST"])
+def descuento(id):
+    """Descuento sobre el total del trabajo, en porcentaje o en pesos."""
+    p = _editable(id)
+    if p is None:
+        return _volver(id)
+    tipo = "$" if request.form.get("tipo") == "$" else "%"
+    valor, error = (None, None) if request.form.get("quitar") else descuento_ar(request.form.get("valor"), tipo)
+    if not error and tipo == "$" and valor and valor > p.subtotal:
+        error = "El descuento es más grande que el total."
+    if error:
+        flash(error, "error")
+    else:
+        p.descuento_tipo, p.descuento_valor = tipo, valor
+        db.session.commit()
+    return _volver(id, "totales")
 
 
 # ──────────────────────────────── Estado y PDF ──────────────────────────────

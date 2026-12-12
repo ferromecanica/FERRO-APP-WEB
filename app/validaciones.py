@@ -141,3 +141,21 @@ def numero_ar(texto):
         return float(t)
     except ValueError:
         return None
+
+
+def descuento_ar(texto, tipo="%"):
+    """Lee un descuento escrito en un formulario: '20', '20 %', '15.000'.
+
+    Devuelve (valor, error). Vacío o cero es "sin descuento": (None, None).
+    """
+    escrito = (texto or "").replace("%", "").strip()
+    valor = numero_ar(escrito)
+    if escrito and valor is None:
+        return None, "El descuento tiene que ser un número."
+    if not valor:
+        return None, None
+    if valor < 0:
+        return None, "El descuento no puede ser negativo."
+    if tipo == "%" and valor > 100:
+        return None, "El descuento en porcentaje va de 0 a 100."
+    return valor, None

@@ -1015,6 +1015,17 @@ class AComprar(TimestampMixin, db.Model):
 ESTADOS_PRESUPUESTO = ["Borrador", "Enviado", "Aprobado", "Rechazado"]
 
 
+def monto_descuento(subtotal, tipo, valor):
+    """Cuánto se descuenta de `subtotal`: un porcentaje o un monto fijo.
+
+    Lo usan el presupuesto y el cotizador. Nunca descuenta más que el subtotal.
+    """
+    if not valor or subtotal <= 0:
+        return 0
+    monto = subtotal * valor / 100 if tipo == "%" else valor
+    return min(max(monto, 0), subtotal)
+
+
 class Presupuesto(TimestampMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)  # número (40000…)
     fecha = db.Column(db.Date, default=date.today, nullable=False)
@@ -1028,6 +1039,9 @@ class Presupuesto(TimestampMixin, db.Model):
     mostrar_precios_detalle = db.Column(db.Boolean, default=True)
     archivado = db.Column(db.Boolean, default=False, nullable=False)  # fuera del listado, sin borrarlo
     archivo_pdf = db.Column(db.String(300))
+    # Descuento sobre todo el trabajo (repuestos y mano de obra): "%" o "$"
+    descuento_tipo = db.Column(db.String(1), default="%", nullable=False, server_default="%")
+    descuento_valor = db.Column(db.Float)
 
     cliente = db.relationship("Cliente")
     vehiculo = db.relationship("Vehiculo")
@@ -1045,8 +1059,21 @@ class Presupuesto(TimestampMixin, db.Model):
         return sum(i.subtotal for i in self.items)
 
     @property
-    def total(self):
+    def subtotal(self):
+        """Repuestos (ya con el descuento de cada renglón) más mano de obra."""
         return self.costo_mano_obra + self.total_repuestos
+
+    @property
+    def monto_descuento(self):
+        return monto_descuento(self.subtotal, self.descuento_tipo, self.descuento_valor)
+
+    @property
+    def total(self):
+        return self.subtotal - self.monto_descuento
+
+    @property
+    def hay_descuento_por_renglon(self):
+        return any(i.descuento for i in self.items)
 
     @property
     def costo_materiales(self):
@@ -1082,13 +1109,19 @@ class PresupuestoItem(db.Model):
     descripcion = db.Column(db.String(300))
     cantidad = db.Column(db.Float, default=1, nullable=False)
     precio_unitario = db.Column(db.Float, default=0, nullable=False)
+    descuento = db.Column(db.Float)  # en porcentaje: 20 = 20 %
 
     presupuesto = db.relationship("Presupuesto", back_populates="items")
     repuesto = db.relationship("Repuesto")
 
     @property
-    def subtotal(self):
+    def subtotal_lista(self):
         return (self.cantidad or 0) * (self.precio_unitario or 0)
+
+    @property
+    def subtotal(self):
+        """Lo que se cobra del renglón, con su descuento."""
+        return self.subtotal_lista * (1 - (self.descuento or 0) / 100)
 
     @property
     def subtotal_costo(self):

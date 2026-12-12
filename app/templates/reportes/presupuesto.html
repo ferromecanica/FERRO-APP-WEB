@@ -25,6 +25,7 @@
       .total-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; }
       .total-row span + span { white-space: nowrap; padding-left: 14px; }
       .grand-total { border-top: 2px solid #E48A06; font-weight: bold; color: #E48A06; font-size: 16px; padding-top: 8px; margin-top: 8px; }
+      .total-row.descuento { color: #E48A06; font-weight: bold; }
       .sin-detalle-titulo { font-size: 11px; font-weight: bold; color: #666; padding-bottom: 5px; }
       .validez { margin-top: 18px; font-size: 10px; color: #666; }
     </style>
@@ -64,21 +65,25 @@
       </tbody></table>
 
       <h3>Repuestos y Materiales</h3>
+      {% set con_desc = p.mostrar_precios_detalle and p.hay_descuento_por_renglon %}
       <table>
-        {% if p.mostrar_precios_detalle %}
+        {% if con_desc %}
+        <colgroup><col style="width: 46%"><col style="width: 9%"><col style="width: 17%"><col style="width: 10%"><col style="width: 18%"></colgroup>
+        {% elif p.mostrar_precios_detalle %}
         <colgroup><col style="width: 52%"><col style="width: 10%"><col style="width: 19%"><col style="width: 19%"></colgroup>
         {% else %}<colgroup><col style="width: 88%"><col style="width: 12%"></colgroup>{% endif %}
         <thead><tr><th>Descripción</th><th class="col-cant">Cant.</th>
-          {% if p.mostrar_precios_detalle %}<th class="col-plata">Unitario</th><th class="col-plata">Subtotal</th>{% endif %}</tr></thead>
+          {% if p.mostrar_precios_detalle %}<th class="col-plata">Unitario</th>{% if con_desc %}<th class="col-plata">Desc.</th>{% endif %}<th class="col-plata">Subtotal</th>{% endif %}</tr></thead>
         <tbody>
         {% for i in p.items %}
           <tr><td>{{ i.descripcion or (i.repuesto.nombre if i.repuesto else '') }}</td>
             <td class="col-cant">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
             {% if p.mostrar_precios_detalle %}
             <td class="col-plata">{{ i.precio_unitario | pesos }}</td>
+            {% if con_desc %}<td class="col-plata">{{ ('−' ~ (i.descuento | porcentaje)) if i.descuento else '' }}</td>{% endif %}
             <td class="col-plata">{{ i.subtotal | pesos }}</td>{% endif %}</tr>
         {% else %}
-          <tr><td colspan="{{ 4 if p.mostrar_precios_detalle else 2 }}">No hay repuestos.</td></tr>
+          <tr><td colspan="{{ (5 if con_desc else 4) if p.mostrar_precios_detalle else 2 }}">No hay repuestos.</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -89,6 +94,10 @@
           <div class="total-row"><span>Mano de Obra:</span> <span>{{ p.costo_mano_obra | pesos }}</span></div>
         {% else %}
           <div class="sin-detalle-titulo">Materiales y mano de obra</div>
+        {% endif %}
+        {% if p.monto_descuento %}
+          <div class="total-row"><span>Subtotal:</span> <span>{{ p.subtotal | pesos }}</span></div>
+          <div class="total-row descuento"><span>Descuento{% if p.descuento_tipo == '%' %} {{ p.descuento_valor | porcentaje }}{% endif %}:</span> <span>− {{ p.monto_descuento | pesos }}</span></div>
         {% endif %}
         <div class="total-row grand-total"><span>TOTAL:</span> <span>{{ p.total | pesos }}</span></div>
       </div>

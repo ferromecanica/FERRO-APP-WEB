@@ -969,6 +969,15 @@ table.formas-pago td.num { font-variant-numeric: tabular-nums; white-space: nowr
   margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid #f5b56b; }
 .resultado .precio-final span { font-weight: 600; color: var(--accent-ink); }
 .resultado .precio-final strong { font-family: var(--font-display); font-size: 1.6rem; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+/* Descuentos: el de cada renglón debajo del precio, y el general en Totales */
+.desc-renglon { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 999px; font-size: .75rem;
+  font-weight: 600; background: var(--accent-soft); color: var(--accent-ink); }
+.totales dd.descuento { color: var(--accent-ink); font-weight: 600; }
+.form-descuento { margin-top: 12px; }
+.form-descuento label { display: block; margin-bottom: 6px; }
+.form-descuento-fila { display: flex; gap: 6px; align-items: center; }
+.form-descuento-fila input { flex: 1; min-width: 0; }
+.form-descuento-fila select { width: auto; flex: 0 0 auto; }
 /* Cobrar una venta: una forma de pago, o dos cuando el cliente parte el pago */
 .pago-fila { display: grid; grid-template-columns: 1fr 190px auto; gap: 10px; align-items: end; margin-bottom: 10px; }
 .pago-fila .pago-nota { grid-column: 1 / -1; margin-top: -4px; }
