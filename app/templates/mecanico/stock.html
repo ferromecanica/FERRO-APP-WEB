@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Stock{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Gestión</div><h1>Stock</h1></div></div>
+<form class="barra-filtros" id="filtros-stock" hx-get="{{ url_for('mecanico.stock') }}" hx-target="#tabla-stock" hx-push-url="true"
+      hx-trigger="input delay:300ms, change from:select, search, ordenar">
+  <input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ direccion }}">
+  <div class="search"><i class="fa-solid fa-magnifying-glass"></i>
+    <input type="search" name="q" value="{{ q }}" placeholder="Nombre, auto, nº de parte, categoría…" autocomplete="off" data-escaner></div>
+  <select name="categoria" id="filtro-categoria" data-valor="{{ categoria_id or '' }}"></select>
+  <select name="subcategoria" id="filtro-subcategoria" data-valor="{{ subcategoria_id or '' }}"></select>
+  <select name="filtro">
+    <option value="">Todo el stock</option>
+    <option value="con_stock" {{ 'selected' if filtro == 'con_stock' }}>Con stock</option>
+    <option value="sin_stock" {{ 'selected' if filtro == 'sin_stock' }}>Sin stock</option>
+    <option value="bajo" {{ 'selected' if filtro == 'bajo' }}>Para reponer (bajo mínimo)</option>
+  </select>
+</form>
+{# Un solo formulario para todos los "Reponer" de la tabla: cada botón manda su repuesto #}
+<form method="post" action="{{ url_for('mecanico.comprar_nuevo') }}" id="reponer"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+<div class="card" id="tabla-stock">{% include "mecanico/_tabla_stock.html" %}</div>
+<script src="{{ url_for('static', filename='js/categorias.js') }}"></script>
+<script src="{{ url_for('static', filename='js/ordenar.js') }}"></script>
+<script>
+FerroCategorias({{ arbol | tojson }}, {
+  categoria: 'filtro-categoria', subcategoria: 'filtro-subcategoria',
+  vacioCategoria: 'Todas las categorías', vacioSubcategoria: 'Todas las subcategorías'
+});
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import estado, vacio %}
+{% block title %}{{ cliente.nombre }}{% endblock %}
+{% block content %}
+{# Teléfono, email, dirección, CUIT y notas no van: esta ficha la ve el mecánico #}
+<div class="page-head">
+  <div><div class="eyebrow">{{ cliente.codigo }}</div><h1>{{ cliente.nombre }}</h1></div>
+  <div class="actions"><a class="btn" href="{{ url_for('mecanico.clientes') }}"><i class="fa-solid fa-arrow-left"></i> Volver a clientes</a></div>
+</div>
+<div class="stack">
+  <div class="card">
+    <div class="card-head"><h2>Vehículos</h2></div>
+    {% if cliente.vehiculos %}
+    <div class="table-wrap"><table class="lista-movil">
+      <thead><tr><th>Patente</th><th>Vehículo</th><th class="num hide-sm">Año</th><th class="num">Uso</th></tr></thead>
+      <tbody>
+      {% for v in cliente.vehiculos %}
+        <tr class="clickable" onclick="location='{{ url_for('mecanico.vehiculo', id=v.id) }}'">
+          <td class="centro">{% with patente=v.patente %}{% include "partials/_patente.html" %}{% endwith %}</td>
+          <td class="destacado">{% if v.tipo != 'Auto' %}<i class="fa-solid {{ v.icono }} muted" title="{{ v.tipo }}"></i> {% endif %}{{ v.descripcion or '—' }}<div class="muted small">{{ v.color or '' }}</div></td>
+          <td class="num hide-sm" data-titulo="Año">{{ v.anio or '—' }}</td>
+          <td class="num" data-titulo="Uso">{{ v.kilometraje | uso(v) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}{{ vacio('fa-car', 'Sin vehículos cargados.') }}{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Historial de órdenes</h2><span class="muted small">{{ cliente.ordenes | length }} OT</span></div>
+    {% if cliente.ordenes %}
+    <div class="table-wrap"><table class="lista-movil">
+      <thead><tr><th>OT</th><th>Fecha</th><th>Patente</th><th class="hide-sm">Trabajo</th><th>Estado</th></tr></thead>
+      <tbody>
+      {% for ot in cliente.ordenes %}
+        <tr class="clickable" onclick="location='{{ url_for('mecanico.ot', id=ot.id) }}'">
+          <td><strong>#{{ ot.id }}</strong></td><td data-titulo="Fecha">{{ ot.fecha_ingreso | fecha }}</td>
+          <td>{% with patente=ot.vehiculo.patente %}{% include "partials/_patente.html" %}{% endwith %}</td>
+          <td class="hide-sm destacado">{{ ot.detalle or '' }}</td><td>{{ estado(ot.estado) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}{{ vacio('fa-clipboard', 'Todavía no tiene órdenes de trabajo.') }}{% endif %}
+  </div>
+</div>
+{% endblock %}

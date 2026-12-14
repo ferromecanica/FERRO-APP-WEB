@@ -68,8 +68,10 @@ def _en_proceso(ot):
 
 def _volver(ot_o_id, seccion=None):
     ot_id = ot_o_id if isinstance(ot_o_id, int) else ot_o_id.id
-    # El MEC solo tiene la vista del celular
-    destino = "movil.ot" if request.values.get("volver") == "movil" or current_user.es_mec else ".detalle"
+    if current_user.es_mec:  # tiene su propia ficha, sin plata
+        destino = "mecanico.ot"
+    else:
+        destino = "movil.ot" if request.values.get("volver") == "movil" else ".detalle"
     return redirect(url_for(destino, id=ot_id) + (f"#{seccion}" if seccion else ""))
 
 
@@ -106,11 +108,11 @@ def _como(columna, like):
     return db.func.sin_acentos(columna).ilike(like)
 
 
-def _coincide_ot(palabra):
+def _coincide_ot(palabra, campos=CAMPOS_BUSQUEDA_OT):
     """La palabra aparece en la OT, en su vehículo, en su cliente, o en lo que se
     le hizo: las tareas, los repuestos que se usaron o el mecánico que la tocó."""
     like = f"%{sin_acentos(palabra)}%"
-    condiciones = [_como(c, like) for c in CAMPOS_BUSQUEDA_OT]
+    condiciones = [_como(c, like) for c in campos]
     condiciones.append(OrdenTrabajo.tareas.any(_como(TareaOT.descripcion, like)))
     condiciones.append(OrdenTrabajo.consumos.any(_como(ConsumoOT.descripcion, like)))
     condiciones.append(OrdenTrabajo.horas.any(_como(RegistroHoras.mecanico, like)))

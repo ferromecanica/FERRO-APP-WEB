@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import estado, vacio %}
+{% block title %}OT {{ ot.id }}{% endblock %}
+{% macro encabezado(icono, titulo, extra='') -%}
+  <div class="card-head seccion"><h2><i class="fa-solid {{ icono }}"></i> {{ titulo }}</h2><span class="muted small">{{ extra }}</span></div>
+{%- endmacro %}
+{% block content %}
+{# La ficha de la OT sin plata: carga, pero no corrige, no borra, no cierra ni cobra #}
+{% set editable = ot.abierta %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{# lo usa fotos.js #}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Orden de trabajo · ingresó {{ ot.fecha_ingreso | fecha }}</div>
+    <h1>OT {{ ot.id }} {% with patente=ot.vehiculo.patente, tam='1rem' %}{% include "partials/_patente.html" %}{% endwith %}
+      <span style="font-size:1.05rem;font-weight:600;color:var(--muted)">{% if ot.vehiculo.tipo != 'Auto' %}<i class="fa-solid {{ ot.vehiculo.icono }}"></i> {% endif %}{{ ot.vehiculo.descripcion }}</span>
+      {% if ot.area %}<span class="badge">Servicio {{ ot.area | lower }}</span>{% endif %}</h1>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('mecanico.inicio') }}"><i class="fa-solid fa-arrow-left"></i> Volver al listado</a>
+    <a class="btn" href="{{ url_for('mecanico.vehiculo', id=ot.vehiculo_id) }}"><i class="fa-solid fa-clock-rotate-left"></i> Qué se le hizo antes</a>
+  </div>
+</div>
+
+{% if editable %}
+<div class="stepper">
+  {% for e in estados %}<span class="step fijo {{ 'active' if e == ot.estado }}">{{ e }}</span>{% endfor %}
+  <span class="step disabled"><i class="fa-solid fa-flag-checkered"></i> Finalizada</span>
+</div>
+{% else %}
+<div class="flash flash-ok"><i class="fa-solid fa-circle-check"></i> Finalizada el {{ ot.fecha_fin | fecha }}{% if ot.clasificacion_cierre %} · {{ ot.clasificacion_cierre }}{% endif %}</div>
+{% endif %}
+
+<div class="grid grid-3-1">
+  <div class="stack">
+    <div class="card">
+      {{ encabezado('fa-comment-dots', 'Motivo de ingreso') }}
+      <div class="card-body"><p style="margin:0;white-space:pre-line">{{ ot.detalle or '—' }}</p></div>
+    </div>
+
+    <div class="card" id="tareas">
+      {{ encabezado('fa-list-check', 'Tareas realizadas', ot.tareas | length) }}
+      {% if ot.tareas %}
+      <ul class="list">{% for t in ot.tareas %}<li><span style="white-space:pre-line">{{ t.descripcion }}</span></li>{% endfor %}</ul>
+      {% elif not editable %}{{ vacio('fa-list-check', 'Sin tareas registradas.') }}{% endif %}
+      {% if editable %}
+      <form method="post" action="{{ url_for('ot.tarea_agregar', id=ot.id) }}" class="add-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="descripcion" placeholder="Ej.: Cambio de pastillas de freno delanteras" required>
+        <button class="btn btn-primary"><i class="fa-solid fa-plus"></i> Agregar</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="card" id="repuestos">
+      {{ encabezado('fa-box-open', 'Repuestos e insumos', (ot.consumos | length) ~ ' ítems') }}
+      {% if ot.consumos %}
+      <div class="table-wrap"><table class="lista-movil">
+        <thead><tr><th>Artículo</th><th class="num">Cant.</th><th></th></tr></thead>
+        <tbody>
+        {% for c in ot.consumos %}{% set es_varios = c.repuesto_id == 99 %}
+          <tr>
+            <td class="destacado">{{ c.descripcion }}{% if not es_varios %}<div class="muted small">#{{ c.repuesto_id }} · stock</div>{% endif %}</td>
+            <td class="num" data-titulo="Cantidad">{{ c.cantidad | numero(2) | replace(',00', '') }}</td>
+            {# Anotar lo que se usó en "A comprar" sin salir de la OT #}
+            <td class="num">{% if (c.descripcion | lower if es_varios else c.repuesto_id) in anotados %}<span class="ya-anotado"><i class="fa-solid fa-check"></i> Ya anotado</span>
+            {%- else %}<form method="post" action="{{ url_for('mecanico.comprar_nuevo') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ot" value="{{ ot.id }}">
+              <input type="hidden" name="que" value="{{ c.descripcion if es_varios else c.repuesto_id }}">
+              <input type="hidden" name="cantidad" value="{{ c.cantidad | numero(2) }}"><input type="hidden" name="nota" value="Se usó en la OT {{ ot.id }}">
+              <button class="btn btn-sm" title="Anotarlo en A comprar"><i class="fa-solid fa-cart-plus"></i> Reponer</button></form>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% elif not editable %}{{ vacio('fa-box-open', 'Sin repuestos.') }}{% endif %}
+      {% if editable %}
+      <div class="add-box">
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg active" data-tab="stock"><i class="fa-solid fa-boxes-stacked"></i> Del stock</button>
+          <button type="button" class="seg" data-tab="varios"><i class="fa-solid fa-pen-to-square"></i> Varios (Manual)</button>
+        </div>
+        <form method="post" action="{{ url_for('mecanico.repuesto_agregar', id=ot.id) }}" class="tab-panel fila fila-stock" data-panel="stock">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="stock">
+          <div class="c-desc"><label>Repuesto (nombre, código o escáner)</label>
+            <input name="repuesto" list="lista-repuestos" autocomplete="off" required data-escaner placeholder="Escribí para buscar…">
+            <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}">stock {{ r.stock_actual | numero(1) }}{% if r.ubicacion %} · {{ r.ubicacion }}{% endif %}</option>{% endfor %}</datalist></div>
+          <div class="c-cant"><label>Cant.</label><input name="cantidad" inputmode="decimal" value="1"></div>
+          <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-plus"></i> Agregar</button></div>
+        </form>
+        <form method="post" action="{{ url_for('mecanico.repuesto_agregar', id=ot.id) }}" class="tab-panel fila" data-panel="varios" hidden>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="varios">
+          <div class="c-desc"><label>Descripción</label><input name="descripcion" maxlength="300" placeholder="Ej.: Abrazadera 1 pulgada" required></div>
+          <div class="c-cant"><label>Cant.</label><input name="cantidad" inputmode="decimal" value="1"></div>
+          <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-plus"></i> Agregar</button></div>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card" id="horas">
+      {{ encabezado('fa-screwdriver-wrench', 'Mano de obra', (ot.horas_insumidas | numero(1)) ~ ' h') }}
+      {% if ot.horas %}
+      <div class="table-wrap"><table class="tabla-horas lista-movil">
+        <thead><tr><th>Mecánico</th><th>Qué se hizo</th><th>Fecha</th><th class="num">Horas</th></tr></thead>
+        <tbody>
+        {% for h in ot.horas %}
+          <tr>
+            <td class="destacado"><strong>{{ h.mecanico }}</strong></td>
+            <td class="que-se-hizo">{{ h.detalle or '—' }}</td>
+            <td style="white-space:nowrap" data-titulo="Fecha">{{ h.fecha | fecha }}</td>
+            <td class="num" data-titulo="Horas"><span class="badge">{{ h.horas | numero(1) }} h</span></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% elif not editable %}{{ vacio('fa-clock', 'Sin horas registradas.') }}{% endif %}
+      {% if editable %}
+      <form method="post" action="{{ url_for('ot.horas_agregar', id=ot.id) }}" class="add-box fila fila-horas">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {# Van siempre a su nombre: lo pone el servidor #}
+        <div class="c-mec"><label>Mecánico</label><input value="{{ current_user.firma }}" disabled></div>
+        <div class="c-desc"><label>Qué se hizo</label><input name="detalle" placeholder="Ej.: Desarme de tren delantero"></div>
+        <div class="c-fecha"><label>Fecha</label><input type="date" name="fecha" value="{{ hoy.isoformat() }}"></div>
+        <div class="c-cant"><label>Horas</label><input name="horas" inputmode="decimal" placeholder="1,5" required></div>
+        <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-plus"></i> Agregar</button></div>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="card card-fotos" id="fotos">
+      {{ encabezado('fa-file-pdf', 'Fotos del reporte', (ot.fotos | selectattr('en_reporte') | list | length) ~ ' fotos · las ve el cliente en el PDF') }}
+      <div class="card-body">{% with grande=False, destino='reporte', url_subida=url_for('ot.foto_subir', id=ot.id),
+            placeholder_foto='Descripción (opcional): ej. Pastillas gastadas' %}{% include "ot/_subir_fotos.html" %}{% endwith %}</div>
+      {% with fotos=ot.fotos | selectattr('en_reporte') | list, vacio_texto='Sin fotos para el reporte.', volver='' %}{% include "ot/_galeria_fotos.html" %}{% endwith %}
+    </div>
+    <div class="card card-fotos" id="fotos-taller">
+      {{ encabezado('fa-warehouse', 'Fotos del taller', (ot.fotos | selectattr('en_taller') | list | length) ~ ' fotos · uso interno, no salen en el reporte') }}
+      <div class="card-body">{% with grande=False, destino='taller', url_subida=url_for('ot.foto_subir', id=ot.id),
+            placeholder_foto='Descripción (opcional): ej. número de motor' %}{% include "ot/_subir_fotos.html" %}{% endwith %}</div>
+      {% with fotos=ot.fotos | selectattr('en_taller') | list, vacio_texto='Sin fotos del taller.', volver='' %}{% include "ot/_galeria_fotos.html" %}{% endwith %}
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      {{ encabezado('fa-car-side', 'Cliente y vehículo') }}
+      <div class="card-body"><dl class="props">
+        <dt>Cliente</dt><dd>{% if ot.cliente %}<a href="{{ url_for('mecanico.cliente', id=ot.cliente.id) }}">{{ ot.cliente.nombre }}</a>{% else %}<span class="muted">Sin cliente</span>{% endif %}</dd>
+        <dt>{{ {'Moto': 'Moto', 'Lancha': 'Lancha'}.get(ot.vehiculo.tipo, 'Vehículo') }}</dt><dd><a href="{{ url_for('mecanico.vehiculo', id=ot.vehiculo.id) }}">{{ ot.vehiculo.patente | patente_texto }}</a> {{ ot.vehiculo.descripcion }}</dd>
+        <dt>{{ 'Horas de marcha' if ot.vehiculo.es_lancha else 'Km entrada' }}</dt><dd>{{ ot.km_entrada | numero }}</dd>
+      </dl></div>
+    </div>
+    {% if not editable and ot.clasificacion_cierre == 'Servicio' %}
+    <div class="card">
+      {{ encabezado('fa-clipboard-check', 'Checklist de service') }}
+      <div class="card-body">
+        {% for campo, nombre, detalle in ot.vehiculo.checklist %}
+          <div style="padding:3px 0"><i class="fa-{{ 'solid fa-circle-check' if ot[campo] else 'regular fa-circle' }}" style="color:{{ 'var(--ok)' if ot[campo] else '#cbd0d8' }}"></i>
+            {{ nombre }}{% if detalle and ot[detalle] %} <span class="muted">· {{ ot[detalle] }}</span>{% endif %}</div>
+        {% endfor %}
+        {% if ot.km_proximo_service %}<p style="margin:10px 0 0">Próximo service: <strong>{{ ot.km_proximo_service | uso(ot.vehiculo) }}</strong></p>{% endif %}
+        {% if ot.otros %}<p class="muted" style="margin:8px 0 0;white-space:pre-line">{{ ot.otros }}</p>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<script>
+  // Las solapas "Del stock" y "Varios"
+  document.querySelectorAll('.seg[data-tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var caja = b.closest('.add-box');
+      caja.querySelectorAll('.seg').forEach(function (t) { t.classList.toggle('active', t === b); });
+      caja.querySelectorAll('.tab-panel').forEach(function (p) { p.hidden = p.dataset.panel !== b.dataset.tab; });
+    });
+  });
+</script>
+<script src="{{ url_for('static', filename='js/fotos.js') }}"></script>
+{% endblock %}

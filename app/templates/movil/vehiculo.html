@@ -1,7 +1,7 @@
 {% extends "movil/base.html" %}
 {% from "partials/macros.html" import estado %}
 {% block title %}{{ v.patente | patente_texto }}{% endblock %}
-{% block atras %}<a class="movil-link" href="{{ url_for('movil.vehiculos') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
+{% block atras %}<a class="movil-link" href="{{ url_for('movil.inicio') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
 {% block completa %}<a class="movil-link" href="{{ url_for('clientes.vehiculo_detalle', id=v.id) }}" title="Ver en versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}
 {% block content %}
 <div class="movil-cabecera">
@@ -10,7 +10,6 @@
 </div>
 <section class="movil-seccion">
   <dl class="movil-datos">
-    <dt>Dueño</dt><dd>{% if v.cliente %}<a href="{{ url_for('movil.cliente', id=v.cliente_id) }}">{{ v.cliente.nombre }}</a>{% else %}Sin asignar{% endif %}</dd>
     {% for nombre, valor in [('Año', v.anio), ('Año del motor', v.anio_motor), ('Color', v.color), ('Tracción', v.traccion),
                              ('VIN', v.vin), ('ECU', [v.ecu_marca, v.ecu_modelo] | select | join(' '))] if valor %}
     <dt>{{ nombre }}</dt><dd>{{ valor }}</dd>{% endfor %}

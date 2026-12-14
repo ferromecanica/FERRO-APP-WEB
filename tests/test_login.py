@@ -35,6 +35,6 @@ assert 'no coinciden' in alta().output
 r = alta()
 assert 'creado' in r.output, r.output
 b = c.post('/login', data={'email': corto.upper(), 'password': clave}, follow_redirects=True).get_data(as_text=True)
-assert 'En el taller' in b
+assert '/mecanico/comprar' in b
 
 print('LOGIN OK')

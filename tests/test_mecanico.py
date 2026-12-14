@@ -47,8 +47,11 @@ with app.app_context():
 
 mec, ivan = app.test_client(), app.test_client()
 b = B(mec.post('/login', data={'email': f'mec-{sufijo}@ferro.test', 'password': CLAVE}, follow_redirects=True))
-assert 'En el taller' in b and 'movil-nav' in b, 'el mecánico cae en la vista del celular'
+assert 'class="sidebar"' in b and '/mecanico/comprar' in b, 'cae en su taller, con el menú a la izquierda'
 assert 'no está habilitada' not in b, 'al ingresar no se lo reta'
+for ajeno in ['Cotizador', 'Presupuestos', 'Ventas', 'Movimientos', 'Caja chica', 'Configuración', 'Nueva OT']:
+    assert ajeno not in re.sub(r'<script.*?</script>', '', b, flags=re.S), ajeno
+assert 'no está habilitada' not in B(mec.get('/movil/', follow_redirects=True)), 'el acceso directo viejo lo lleva al nuevo'
 b = B(ivan.post('/login', data={'email': f'ivan-{sufijo}@ferro.test', 'password': CLAVE}, follow_redirects=True))
 assert 'Tablero' in b and 'Movimientos' in b, 'a Iván no le cambia nada'
 
@@ -63,7 +66,7 @@ for regla in app.url_map.iter_rules():
         if metodo == 'POST':
             assert r.status_code == 403, (url, r.status_code)
         else:
-            assert r.status_code == 302 and r.location.endswith('/movil/'), (url, r.status_code, r.location)
+            assert r.status_code == 302 and r.location.endswith('/mecanico/'), (url, r.status_code, r.location)
         cerradas += 1
 assert cerradas > 100, cerradas
 with app.app_context():
@@ -79,20 +82,36 @@ def limpia(url):
                  'secreto@', 'Oculta', '11111111', 'NOTAINTERNA', 'wa.me', 'cost', 'recio', 'anancia']:
         assert malo not in visible, (url, malo)
     return h
-for url in ['/movil/', f'/movil/?q=P{sufijo}', f'/movil/ot/{oid}', f'/movil/ot/{vieja_id}', f'/movil/vehiculo/{vid}',
-            '/movil/stock', '/movil/turnos', '/movil/vehiculos', f'/movil/vehiculos?q=P{sufijo}', '/movil/clientes',
-            '/movil/clientes?q=dueno+gol', f'/movil/cliente/{cid}', '/movil/comprar']:
-    limpia(url)
-assert '5W-30' in B(mec.get(f'/movil/vehiculo/{vid}')) and 'Embrague' in B(mec.get('/movil/turnos'))
-assert 'E4 · 2' in limpia(f'/movil/stock?q={sufijo}+mahle')
-assert f'Filtro prueba {sufijo}' not in B(mec.get('/movil/stock?q=PROVEESECRETO'))
-assert 'Eliminar' not in B(mec.get(f'/movil/ot/{oid}')), 'no puede borrar fotos'
+for url in ['/mecanico/', f'/mecanico/?q=P{sufijo}', '/mecanico/?estado=Finalizada', '/mecanico/?todos=1',
+            f'/mecanico/ot/{oid}', f'/mecanico/ot/{vieja_id}', f'/mecanico/vehiculos/{vid}',
+            '/mecanico/stock', '/mecanico/stock?filtro=bajo&orden=costo', '/mecanico/turnos', '/mecanico/turnos?vista=todos',
+            '/mecanico/turnos?vista=mes', f'/mecanico/turnos?vista=dia&fecha={date.today() + timedelta(days=1)}',
+            '/mecanico/vehiculos', f'/mecanico/vehiculos?q=P{sufijo}&tipo=Auto&orden=km', '/mecanico/clientes',
+            '/mecanico/clientes?q=dueno+gol&orden=telefono', f'/mecanico/clientes/{cid}', '/mecanico/comprar']:
+    b = limpia(url)
+    assert 'class="sidebar"' in b, url
+    # ningún enlace ni botón lleva a una pantalla que tiene cerrada
+    for destino in re.findall(r'(?:href|action|hx-get|data-url)="(/[^"#?]*)|location=\'(/[^\'?]*)', b):
+        destino = destino[0] or destino[1]
+        assert destino.startswith(('/mecanico/', '/static/', '/logout', f'/ot/{oid}/', f'/ot/{vieja_id}/', '/ot/fotos/')), (url, destino)
+# al buscar, htmx recibe solo la tabla
+for url in ['/mecanico/', '/mecanico/vehiculos', '/mecanico/clientes', '/mecanico/stock']:
+    b = B(mec.get(url, headers={'HX-Request': 'true'}))
+    assert '<table' in b and 'class="sidebar"' not in b, url
+# ni buscando ni ordenando se confirma lo que no ve
+assert 'Ruido al frenar' in B(mec.get('/mecanico/?q=dueno')) and 'Embrague' in B(mec.get('/mecanico/turnos?q=embrague'))
+assert 'Ruido al frenar' not in B(mec.get('/mecanico/?q=5557788')) and 'Embrague' not in B(mec.get('/mecanico/turnos?q=5557788'))
+assert 'Embrague' in B(ivan.get('/turnos/?q=5557788')), 'Iván sí busca por teléfono'
+assert '5W-30' in B(mec.get(f'/mecanico/vehiculos/{vid}')) and 'Embrague' in B(mec.get('/mecanico/turnos'))
+assert 'E4 · 2' in limpia(f'/mecanico/stock?q={sufijo}+mahle')
+assert f'Filtro prueba {sufijo}' not in B(mec.get('/mecanico/stock?q=PROVEESECRETO'))
+assert 'Eliminar' not in B(mec.get(f'/mecanico/ot/{oid}')), 'no puede borrar fotos'
 
 # ── Carga: horas a su nombre aunque mande otro, tareas y repuestos ──
 mec.post(f'/ot/{oid}/horas', data={'mecanico': 'Iván', 'horas': '1,5'})
 r = mec.post(f'/ot/{oid}/tareas', data={'descripcion': 'Cambio de pastillas'})
-assert '/movil/ot/' in r.location, r.location       # vuelve a su vista sin pedirlo
-P = lambda d, o=oid: B(mec.post(f'/movil/ot/{o}/repuestos', data=d, follow_redirects=True))
+assert '/mecanico/ot/' in r.location, r.location       # vuelve a su vista sin pedirlo
+P = lambda d, o=oid: B(mec.post(f'/mecanico/ot/{o}/repuestos', data=d, follow_redirects=True))
 assert 'Cargado' in P({'tipo': 'stock', 'repuesto': f'{rid} · Filtro', 'cantidad': '2', 'precio': '1', 'costo': '1'})
 assert 'Anotado' in P({'tipo': 'varios', 'descripcion': 'Abrazadera', 'cantidad': '1', 'precio': '999'})
 assert 'Cargado' in P({'tipo': 'stock', 'repuesto': str(sid), 'cantidad': '1'})
@@ -100,7 +119,7 @@ assert 'No encontré' in P({'tipo': 'stock', 'repuesto': 'zzz', 'cantidad': '1'}
 assert 'Revisá la cantidad' in P({'tipo': 'stock', 'repuesto': str(rid), 'cantidad': '-3'})
 assert 'Escribí qué usaste' in P({'tipo': 'varios', 'descripcion': ' ', 'cantidad': '1'})
 assert 'ya está cerrada' in P({'tipo': 'stock', 'repuesto': str(rid), 'cantidad': '1'}, vieja_id)
-limpia(f'/movil/ot/{oid}')
+limpia(f'/mecanico/ot/{oid}')
 with app.app_context():
     ot = db.session.get(OrdenTrabajo, oid)
     assert [h.mecanico for h in ot.horas] == ['Bruno'] and ot.estado == 'En proceso'
@@ -111,25 +130,25 @@ with app.app_context():
     varios_id = varios.id
 
 # ── Vehículos y clientes: ve las OT, y el teléfono no se confirma ni buscándolo ──
-b = B(mec.get(f'/movil/cliente/{cid}'))
-assert 'Service viejo' in b and f'/movil/vehiculo/{vid}' in b and f'/movil/ot/{vieja_id}' in b
-assert 'Dueño de Prueba' in B(mec.get('/movil/clientes?q=dueno')) and 'Dueño de Prueba' in B(mec.get(f'/movil/vehiculo/{vid}'))
+b = B(mec.get(f'/mecanico/clientes/{cid}'))
+assert 'Service viejo' in b and f'/mecanico/vehiculos/{vid}' in b and f'/mecanico/ot/{vieja_id}' in b
+assert 'Dueño de Prueba' in B(mec.get('/mecanico/clientes?q=dueno')) and 'Dueño de Prueba' in B(mec.get(f'/mecanico/vehiculos/{vid}'))
 for secreto in ['5557788', 'Oculta', 'NOTAINTERNA', '11111111']:
-    assert 'Dueño de Prueba' not in B(mec.get(f'/movil/clientes?q={secreto}')), secreto
+    assert 'Dueño de Prueba' not in B(mec.get(f'/mecanico/clientes?q={secreto}')), secreto
 
 # ── A comprar: anota desde la OT, desde el stock o a mano; no se repite ni se tilda ──
-C = lambda **d: mec.post('/movil/comprar', data=d)
-b = limpia(f'/movil/ot/{oid}')
+C = lambda **d: mec.post('/mecanico/comprar', data=d)
+b = limpia(f'/mecanico/ot/{oid}')
 assert 'Reponer' in b and 'name="cantidad" value="2,00"' in b   # con coma: '1.375' se leería 1375
-assert C(que=str(rid), cantidad='2.0', nota=f'Se usó en la OT {oid}', ot=str(oid)).location.endswith(f'/movil/ot/{oid}#repuestos')
-assert 'Ya anotado' in limpia(f'/movil/ot/{oid}') and 'Ya anotado' in limpia(f'/movil/stock?q={sufijo}+mahle')
+assert C(que=str(rid), cantidad='2.0', nota=f'Se usó en la OT {oid}', ot=str(oid)).location.endswith(f'/mecanico/ot/{oid}#repuestos')
+assert 'Ya anotado' in limpia(f'/mecanico/ot/{oid}') and 'Ya anotado' in limpia(f'/mecanico/stock?q={sufijo}+mahle')
 C(que=f'{rid} · repetido'); C(que='Trapos'); C(que='trapos'); C(que='  '); C(que='Guantes', cantidad='-1')
-assert '/movil/stock?q=mahle' in C(que=str(sid), cantidad='1', q='mahle').location
+assert '/mecanico/stock?q=mahle&orden=stock' == C(que=str(sid), stock='q=mahle&orden=stock&malo=1').location
 with app.app_context():
     suyos = AComprar.query.filter_by(anotado_por='Bruno Prueba').order_by(AComprar.id).all()
     assert [(a.repuesto_id, a.texto, a.cantidad) for a in suyos] == [(rid, None, 2), (None, 'Trapos', 1), (sid, None, 1)]
     aid = suyos[0].id
-b = limpia('/movil/comprar')
+b = limpia('/mecanico/comprar')
 assert 'Trapos' in b and f'Se usó en la OT {oid}' in b
 assert mec.post(f'/stock/comprar/{aid}/listo').status_code == 403 and mec.post(f'/stock/comprar/{aid}/eliminar').status_code == 403
 b = B(ivan.get('/stock/comprar'))
@@ -145,11 +164,11 @@ b = B(ivan.post(f'/ot/consumos/{varios_id}/editar', follow_redirects=True,
 assert 'Hay un repuesto cargado' in b and '2.500' in b
 b = B(ivan.get(f'/movil/ot/{oid}'))
 assert 'name="mecanico"' in b and '<option selected>Iván</option>' in b and '<option >Bruno</option>' in b
-assert 'id="repuestos"' not in b and 'movil-nav' not in b
+assert 'id="repuestos"' not in b
 
 # ── Si se va, se desactiva y queda afuera en el momento, con la sesión abierta ──
 with app.app_context():
     Usuario.query.filter_by(email=f'mec-{sufijo}@ferro.test').one().activo = False
     db.session.commit()
-assert '/login' in mec.get('/movil/').location
+assert '/login' in mec.get('/mecanico/').location
 print('TODO OK')

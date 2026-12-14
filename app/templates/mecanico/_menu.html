@@ -1,0 +1,9 @@
+{# El mismo menú de la izquierda, con lo que usa el mecánico #}
+<div class="nav-label">Taller</div>
+<a href="{{ url_for('mecanico.inicio') }}" class="{{ 'active' if ep in ('mecanico.inicio', 'mecanico.ot') }}"><i class="fa-solid fa-warehouse"></i> Taller (OT)</a>
+<a href="{{ url_for('mecanico.turnos') }}" class="{{ 'active' if ep == 'mecanico.turnos' }}"><i class="fa-regular fa-calendar-check"></i> Turnos</a>
+<a href="{{ url_for('mecanico.clientes') }}" class="{{ 'active' if ep in ('mecanico.clientes', 'mecanico.cliente') }}"><i class="fa-solid fa-user-group"></i> Clientes</a>
+<a href="{{ url_for('mecanico.vehiculos') }}" class="{{ 'active' if ep in ('mecanico.vehiculos', 'mecanico.vehiculo') }}"><i class="fa-solid fa-car-side"></i> Vehículos</a>
+<div class="nav-label">Comercial</div>
+<a href="{{ url_for('mecanico.stock') }}" class="{{ 'active' if ep == 'mecanico.stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
+<a href="{{ url_for('mecanico.comprar') }}" class="{{ 'active' if ep == 'mecanico.comprar' }}"><i class="fa-regular fa-rectangle-list"></i> A comprar</a>

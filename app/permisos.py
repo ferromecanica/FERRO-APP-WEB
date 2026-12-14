@@ -12,9 +12,10 @@ from flask_login import current_user
 
 PERMITIDO_MEC = {
     "static", "service_worker", "auth.login", "auth.logout",
-    # la vista del celular, que no muestra plata en ningún lado
-    "movil.inicio", "movil.ot", "movil.repuesto_agregar", "movil.stock", "movil.turnos",
-    "movil.vehiculos", "movil.vehiculo", "movil.clientes", "movil.cliente", "movil.comprar", "movil.comprar_nuevo",
+    # sus pantallas, que no muestran plata en ningún lado (app/mecanico)
+    "mecanico.inicio", "mecanico.ot", "mecanico.repuesto_agregar", "mecanico.turnos", "mecanico.vehiculos",
+    "mecanico.vehiculo", "mecanico.clientes", "mecanico.cliente", "mecanico.stock", "mecanico.comprar",
+    "mecanico.comprar_nuevo",
     # lo que carga en una OT (borrar y corregir queda para Iván y Lucio)
     "ot.tarea_agregar", "ot.horas_agregar", "ot.foto_subir", "ot.foto_editar",
 }
@@ -28,6 +29,7 @@ def limitar_mecanico():
         return None  # sin endpoint es una dirección que no existe: sigue y da 404
     if request.method not in ("GET", "HEAD"):
         abort(403)
-    if request.endpoint != "dashboard.index":  # el Tablero es donde cae al ingresar: ahí no se avisa
+    # Sin aviso en el Tablero, que es donde cae al ingresar, ni en /movil, que era su pantalla de antes
+    if request.endpoint != "dashboard.index" and request.blueprint != "movil":
         flash("Esa pantalla no está habilitada para tu usuario.", "info")
-    return redirect(url_for("movil.inicio"))
+    return redirect(url_for("mecanico.inicio"))

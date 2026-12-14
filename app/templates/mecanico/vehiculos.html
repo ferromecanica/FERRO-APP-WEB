@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Vehículos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Taller</div><h1>Vehículos</h1></div>
+  <div class="actions">
+    <form id="filtros-vehiculos" style="display:contents" hx-get="{{ url_for('mecanico.vehiculos') }}"
+          hx-target="#tabla-vehiculos" hx-push-url="true"
+          hx-trigger="input changed delay:250ms from:input[name=q], search, ordenar">
+      <input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ direccion }}">
+      <input type="hidden" name="tipo" value="{{ tipo }}">
+      <div class="search"><i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" name="q" value="{{ q }}" placeholder="Patente, matrícula, marca, nombre o dueño…"></div>
+    </form>
+  </div>
+</div>
+<div class="filters" style="margin-bottom:12px">
+  {% for t, etiqueta, icono in [('', 'Todos', 'fa-layer-group'), ('Auto', 'Autos', 'fa-car-side'), ('Moto', 'Motos', 'fa-motorcycle'), ('Lancha', 'Lanchas', 'fa-ship')] %}
+  <a class="chip {{ 'active' if t == tipo }}" href="{{ url_for('mecanico.vehiculos', tipo=t or None, q=q or None) }}">
+    <i class="fa-solid {{ icono }}"></i> {{ etiqueta }} <span class="muted">{{ cuantos.get(t, 0) if t else total }}</span></a>
+  {% endfor %}
+</div>
+<div class="card" id="tabla-vehiculos">{% include "mecanico/_tabla_vehiculos.html" %}</div>
+<script src="{{ url_for('static', filename='js/ordenar.js') }}"></script>
+{% endblock %}

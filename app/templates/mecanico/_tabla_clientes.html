@@ -1,0 +1,27 @@
+{% from "partials/macros.html" import vacio, titulo_ordenable as th %}
+{% if clientes %}
+<div class="card-head"><span class="muted small">{{ clientes | length }}
+  cliente{{ 's' if clientes | length != 1 }}{% if q %} de {{ total }}{% endif %}</span></div>
+<div class="table-wrap"><table class="tabla-densa lista-movil" data-filtros="filtros-clientes">
+  <colgroup><col style="width:92px"><col style="width:40%"><col><col style="width:54px"></colgroup>
+  <thead><tr>
+    {{ th('id', 'ID', orden, direccion, 'centro') }}
+    {{ th('cliente', 'Cliente', orden, direccion, 'izq') }}
+    <th class="izq">Vehículos</th>
+    {{ th('ot', 'OT', orden, direccion, 'centro hide-sm') }}
+  </tr></thead>
+  <tbody>
+  {% for c in clientes %}
+    <tr class="clickable" onclick="location='{{ url_for('mecanico.cliente', id=c.id) }}'">
+      <td class="centro mono codigo" data-titulo="ID">{{ c.codigo }}</td>
+      <td class="izq envuelve destacado"><strong>{{ c.nombre }}</strong></td>
+      <td class="izq envuelve">{% for v in c.vehiculos %}
+        <div class="veh-linea">{% with patente=v.patente %}{% include "partials/_patente.html" %}{% endwith %} <span>{% if v.tipo != 'Auto' %}<i class="fa-solid {{ v.icono }} muted"></i> {% endif %}{{ v.corto }}</span></div>
+      {% else %}<span class="muted">—</span>{% endfor %}</td>
+      <td class="centro hide-sm" data-titulo="OT">{{ c.ordenes | length }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="tabla-pie muted small">Clic en un título: ordena por esa columna.</div>
+{% else %}{{ vacio('fa-user-slash', 'No hay clientes' ~ (' que coincidan con “' ~ q ~ '”' if q else ' cargados todavía') ~ '.') }}{% endif %}

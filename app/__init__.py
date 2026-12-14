@@ -23,6 +23,7 @@ def create_app(config_class=Config):
     from .contable import bp as contable_bp
     from .cotizador import bp as cotizador_bp
     from .dashboard import bp as dashboard_bp
+    from .mecanico import bp as mecanico_bp
     from .movil import bp as movil_bp
     from .ot import bp as ot_bp
     from .presupuestos import bp as presupuestos_bp
@@ -42,6 +43,7 @@ def create_app(config_class=Config):
     app.register_blueprint(sistema_bp, url_prefix="/sistema")
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(movil_bp, url_prefix="/movil")
+    app.register_blueprint(mecanico_bp, url_prefix="/mecanico")
     app.register_blueprint(cotizador_bp, url_prefix="/cotizador")
     app.register_blueprint(contable_bp, url_prefix="/administracion")
 

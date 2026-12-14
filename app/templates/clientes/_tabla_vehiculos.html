@@ -17,7 +17,7 @@
   </tr></thead>
   <tbody>
   {% for v in vehiculos %}
-    <tr class="clickable" onclick="location='{{ url_for('clientes.vehiculo_detalle', id=v.id) }}'">
+    <tr class="clickable" onclick="location='{{ url_for(ver or 'clientes.vehiculo_detalle', id=v.id) }}'">
       <td class="centro mono codigo" data-titulo="ID">{{ v.codigo }}</td>
       <td class="centro">{% with patente=v.patente %}{% include "partials/_patente.html" %}{% endwith %}</td>
       <td class="izq envuelve destacado">{% if v.tipo != 'Auto' %}<i class="fa-solid {{ v.icono }} muted" title="{{ v.tipo }}"></i> {% endif %}{{ v.descripcion or '—' }}{% if v.color %}<div class="muted small">{{ v.color }}</div>{% endif %}</td>

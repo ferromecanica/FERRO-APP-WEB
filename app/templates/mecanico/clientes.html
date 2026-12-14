@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Clientes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Taller</div><h1>Clientes</h1></div>
+  <div class="actions">
+    <form id="filtros-clientes" style="display:contents" hx-get="{{ url_for('mecanico.clientes') }}"
+          hx-target="#tabla-clientes" hx-push-url="true"
+          hx-trigger="input changed delay:250ms from:input[name=q], search, ordenar">
+      <input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ direccion }}">
+      <div class="search"><i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" name="q" value="{{ q }}" placeholder="Nombre, patente o auto…"></div>
+    </form>
+  </div>
+</div>
+<div class="card" id="tabla-clientes">{% include "mecanico/_tabla_clientes.html" %}</div>
+<script src="{{ url_for('static', filename='js/ordenar.js') }}"></script>
+{% endblock %}

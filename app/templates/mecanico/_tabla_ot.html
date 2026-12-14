@@ -1,0 +1,32 @@
+{% from "partials/macros.html" import estado as badge, vacio %}
+{% if ordenes %}
+<div class="table-wrap"><table class="tabla-densa lista-movil">
+  <colgroup><col style="width:56px"><col style="width:96px"><col style="width:112px"><col style="width:24%"><col>
+    <col style="width:82px"><col style="width:82px"><col style="width:54px"></colgroup>
+  <thead><tr>
+    <th class="centro">OT</th><th class="centro">Estado</th><th class="centro">Vehículo</th>
+    <th class="izq hide-sm">Cliente</th><th class="izq hide-sm">Trabajo</th>
+    <th class="centro hide-sm">Ingreso</th><th class="centro hide-sm">Fin</th><th class="centro hide-sm">Horas</th>
+  </tr></thead>
+  <tbody>
+  {% for ot in ordenes %}
+    <tr class="clickable" onclick="location='{{ url_for('mecanico.ot', id=ot.id) }}'">
+      <td class="centro" data-movil="OT"><strong>{{ ot.id }}</strong></td>
+      <td class="centro">{{ badge(ot.estado) }}</td>
+      <td class="centro">{% with patente=ot.vehiculo.patente %}{% include "partials/_patente.html" %}{% endwith %}
+        <div class="muted veh-bajo-chapa">{% if ot.vehiculo.tipo != 'Auto' %}<i class="fa-solid {{ ot.vehiculo.icono }}"></i> {% endif %}{{ ot.vehiculo.corto | truncate(18) }}</div></td>
+      <td class="izq envuelve hide-sm destacado">{% if ot.cliente %}{{ ot.cliente.nombre }}{% else %}<span class="muted">Sin cliente</span>{% endif %}</td>
+      <td class="izq envuelve hide-sm"><div class="recorte-2">{{ ot.detalle or '' }}</div></td>
+      <td class="centro fecha-chica hide-sm" data-titulo="Ingreso">{{ ot.fecha_ingreso | fecha }}</td>
+      <td class="centro fecha-chica hide-sm solo-escritorio" data-titulo="Fin">{{ ot.fecha_fin | fecha }}</td>
+      <td class="centro hide-sm solo-escritorio" data-titulo="Horas">{{ ot.horas_insumidas | numero(1) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if cuantas > ordenes | length %}
+<div class="tabla-pie mas-filas">Mostrando las primeras {{ ordenes | length }} de {{ cuantas }}.
+  <a href="{{ url_for('mecanico.inicio', estado=estado, q=q or None, todos=1) }}">Ver todas</a>
+  <span class="muted">· o buscá la que necesitás, que busca sobre todas.</span></div>
+{% endif %}
+{% else %}{{ vacio('fa-clipboard-list', 'No hay órdenes de trabajo' ~ (' que coincidan' if q or estado else ' todavía') ~ '.') }}{% endif %}

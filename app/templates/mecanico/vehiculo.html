@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import estado, vacio %}
+{% block title %}{{ vehiculo.patente | patente_texto }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow"><i class="fa-solid {{ vehiculo.icono }}"></i> {{ 'Vehículo' if vehiculo.tipo == 'Auto' else vehiculo.tipo }}</div>
+    <h1>{% with patente=vehiculo.patente, tam='1.35rem' %}{% include "partials/_patente.html" %}{% endwith %}
+      <span style="margin-left:8px">{{ vehiculo.descripcion or '' }}</span></h1></div>
+  <div class="actions"><a class="btn" href="{{ url_for('mecanico.vehiculos') }}"><i class="fa-solid fa-arrow-left"></i> Volver a vehículos</a></div>
+</div>
+<div class="grid grid-3-1">
+  <div class="card">
+    <div class="card-head"><h2>Historial de trabajos</h2><span class="muted small">{{ vehiculo.ordenes | length }} OT</span></div>
+    {% if vehiculo.ordenes %}
+    <div class="table-wrap"><table class="lista-movil">
+      <thead><tr><th>OT</th><th>Fecha</th><th class="num">{{ 'Horas' if vehiculo.es_lancha else 'Km' }}</th><th>Trabajo</th><th>Estado</th></tr></thead>
+      <tbody>
+      {% for ot in vehiculo.ordenes %}
+        <tr class="clickable" onclick="location='{{ url_for('mecanico.ot', id=ot.id) }}'">
+          <td><strong>#{{ ot.id }}</strong></td><td data-titulo="Fecha">{{ ot.fecha_ingreso | fecha }}</td>
+          <td class="num" data-titulo="{{ 'Horas' if vehiculo.es_lancha else 'Km' }}">{{ ot.km_entrada | numero }}</td>
+          <td class="destacado">{% if ot.area %}<span class="muted small">Servicio {{ ot.area | lower }} · </span>{% endif %}{{ ot.detalle or '' }}
+            {# Qué se le hizo, sin tener que entrar a cada OT #}
+            <div class="se-le-hizo">
+            {% for campo, nombre, detalle in vehiculo.checklist if ot[campo] %}<div>✓ {{ nombre }}{% if detalle and ot[detalle] %}: {{ ot[detalle] }}{% endif %}</div>{% endfor %}
+            {% for t in ot.tareas %}<div>· {{ t.descripcion }}</div>{% endfor %}
+            {% for c in ot.consumos %}<div class="muted">{{ c.cantidad | numero(2) | replace(',00', '') }} × {{ c.descripcion }}</div>{% endfor %}
+            {% if ot.otros %}<div>{{ ot.otros }}</div>{% endif %}
+            </div></td>
+          <td>{{ estado(ot.estado) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}{{ vacio('fa-clipboard', 'Es la primera vez que viene.') }}{% endif %}
+  </div>
+  <div class="card card-body">
+    <dl class="props">
+      <dt>Dueño</dt><dd>{% if vehiculo.cliente %}<a href="{{ url_for('mecanico.cliente', id=vehiculo.cliente.id) }}">{{ vehiculo.cliente.nombre }}</a>{% else %}<span class="muted">Sin asignar</span>{% endif %}</dd>
+      {% if vehiculo.es_lancha %}
+      <dt>Embarcación</dt><dd>{{ vehiculo.nombre or '—' }}</dd>
+      <dt>Casco</dt><dd>{{ vehiculo.casco or '—' }}</dd>
+      <dt>Año de la lancha</dt><dd>{{ vehiculo.anio or '—' }}</dd>
+      <dt>Motor</dt><dd>{{ vehiculo.motor_lancha or '—' }}</dd>
+      <dt>Año del motor</dt><dd>{{ vehiculo.anio_motor or '—' }}</dd>
+      <dt>Horas de marcha</dt><dd>{{ vehiculo.kilometraje | uso(vehiculo) }}</dd>
+      {% else %}
+      <dt>Marca</dt><dd>{{ vehiculo.marca or '—' }}</dd>
+      <dt>Modelo</dt><dd>{{ vehiculo.modelo or '—' }}</dd>
+      <dt>{{ 'Cilindrada' if vehiculo.es_moto else 'Motor' }}</dt><dd>{{ vehiculo.motor or '—' }}</dd>
+      <dt>Año</dt><dd>{{ vehiculo.anio or '—' }}</dd>
+      <dt>Km actual</dt><dd>{{ vehiculo.kilometraje | numero }}</dd>
+      <dt>Color</dt><dd>{{ vehiculo.color or '—' }}</dd>
+      {% if not vehiculo.es_moto %}<dt>Tracción</dt><dd>{{ vehiculo.traccion or '—' }}</dd>{% endif %}
+      <dt>VIN</dt><dd style="word-break:break-all">{{ vehiculo.vin or '—' }}</dd>
+      <dt>ECU</dt><dd>{{ ((vehiculo.ecu_marca or '') ~ ' ' ~ (vehiculo.ecu_modelo or '')).strip() or '—' }}</dd>
+      {% endif %}
+    </dl>
+  </div>
+</div>
+{% endblock %}

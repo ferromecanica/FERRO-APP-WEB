@@ -6,10 +6,10 @@
   <div><div class="eyebrow">Taller</div><h1>Turnos</h1>
     <div class="muted small" style="margin-top:4px">{{ cantidad }} turno{{ 's' if cantidad != 1 }} en {{ mes | mes_largo }}</div></div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('turnos.lista', vista='mes', mes=anterior.strftime('%Y-%m')) }}" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></a>
-    <a class="btn" href="{{ url_for('turnos.lista', vista='mes') }}">Hoy</a>
-    <a class="btn" href="{{ url_for('turnos.lista', vista='mes', mes=siguiente.strftime('%Y-%m')) }}" title="Mes siguiente"><i class="fa-solid fa-chevron-right"></i></a>
-    <a class="btn btn-primary" href="{{ url_for('turnos.form') }}"><i class="fa-solid fa-plus"></i> Nuevo turno</a>
+    <a class="btn" href="{{ url_for(request.endpoint, vista='mes', mes=anterior.strftime('%Y-%m')) }}" title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></a>
+    <a class="btn" href="{{ url_for(request.endpoint, vista='mes') }}">Hoy</a>
+    <a class="btn" href="{{ url_for(request.endpoint, vista='mes', mes=siguiente.strftime('%Y-%m')) }}" title="Mes siguiente"><i class="fa-solid fa-chevron-right"></i></a>
+    {% if not current_user.es_mec %}<a class="btn btn-primary" href="{{ url_for('turnos.form') }}"><i class="fa-solid fa-plus"></i> Nuevo turno</a>{% endif %}
   </div>
 </div>
 
@@ -25,7 +25,7 @@
     <div class="almanaque-semana">
       {% for celda in semana %}
       <a class="almanaque-dia {{ 'otro-mes' if not celda.del_mes }} {{ 'es-hoy' if celda.fecha == hoy }}"
-         href="{{ url_for('turnos.lista', vista='dia', fecha=celda.fecha.isoformat()) }}">
+         href="{{ url_for(request.endpoint, vista='dia', fecha=celda.fecha.isoformat()) }}">
         <div class="almanaque-numero">{{ celda.fecha.day }}</div>
         {% for t in celda.turnos[:3] %}
           <div class="turno-chip {{ 'cancelado' if t.estado == 'Cancelado' }} {{ 'ingresado' if t.estado == 'Ingresado' }}">

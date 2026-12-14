@@ -57,6 +57,11 @@ def _sumar_meses(mes, cuantos):
 
 @bp.route("/")
 def lista():
+    return agenda("turnos/lista.html")
+
+
+def agenda(plantilla, con_telefono=True):
+    """La agenda en la vista pedida. También la usa el mecánico, que no ve ni busca teléfonos."""
     hoy = date.today()
     vista = request.args.get("vista", "proximos")
     q = request.args.get("q", "").strip()
@@ -82,9 +87,10 @@ def lista():
         consulta = consulta.filter(Turno.fecha >= hoy, Turno.estado != "Cancelado")
     if q:
         like = f"%{q}%"
-        consulta = consulta.filter(db.or_(Cliente.nombre.ilike(like), Turno.contacto.ilike(like),
-                                          Turno.motivo.ilike(like), Vehiculo.patente.ilike(like),
-                                          Turno.telefono.ilike(like)))
+        campos = [Cliente.nombre, Turno.contacto, Turno.motivo, Vehiculo.patente]
+        if con_telefono:
+            campos.append(Turno.telefono)
+        consulta = consulta.filter(db.or_(*[c.ilike(like) for c in campos]))
 
     orden = (Turno.fecha.desc(), Turno.hora.desc()) if vista == "pasados" else (Turno.fecha, Turno.hora)
     turnos = consulta.order_by(*orden).all()
@@ -95,7 +101,7 @@ def lista():
         if not dias or dias[-1]["fecha"] != turno.fecha:
             dias.append({"fecha": turno.fecha, "turnos": []})
         dias[-1]["turnos"].append(turno)
-    return render_template("turnos/lista.html", dias=dias, vista=vista, vistas=VISTAS, q=q,
+    return render_template(plantilla, dias=dias, vista=vista, vistas=VISTAS, q=q,
                            cantidad=len(turnos), hoy=hoy, elegido=elegido)
 
 

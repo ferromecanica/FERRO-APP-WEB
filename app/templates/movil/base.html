@@ -10,13 +10,11 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ferro.css') }}">
 </head>
-<body class="movil{{ ' con-nav' if current_user.es_mec }}">
+<body class="movil">
   <header class="movil-top">
     {% block atras %}<span></span>{% endblock %}
     <a class="movil-marca" href="{{ url_for('movil.inicio') }}"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt=""> Taller Ferro</a>
-    {# El MEC no tiene versión completa: en ese lugar va la salida #}
-    {% if current_user.es_mec %}<a class="movil-link" href="{{ url_for('auth.logout') }}" title="Salir"><i class="fa-solid fa-arrow-right-from-bracket"></i></a>
-    {% else %}{% block completa %}<a class="movil-link" href="{{ url_for('dashboard.index') }}" title="Versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}{% endif %}
+    {% block completa %}<a class="movil-link" href="{{ url_for('dashboard.index') }}" title="Versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}
   </header>
   <main class="movil-main">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -25,18 +23,7 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
-  {% if current_user.es_mec %}
-  {% set ep = request.endpoint %}
-  <nav class="movil-nav">
-    <a href="{{ url_for('movil.inicio') }}" class="{{ 'active' if ep in ('movil.inicio', 'movil.ot') }}"><i class="fa-solid fa-warehouse"></i> Taller</a>
-    <a href="{{ url_for('movil.turnos') }}" class="{{ 'active' if ep == 'movil.turnos' }}"><i class="fa-regular fa-calendar-check"></i> Turnos</a>
-    <a href="{{ url_for('movil.vehiculos') }}" class="{{ 'active' if ep in ('movil.vehiculos', 'movil.vehiculo', 'movil.clientes', 'movil.cliente') }}"><i class="fa-solid fa-car-side"></i> Vehículos</a>
-    <a href="{{ url_for('movil.stock') }}" class="{{ 'active' if ep == 'movil.stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
-    <a href="{{ url_for('movil.comprar') }}" class="{{ 'active' if ep == 'movil.comprar' }}"><i class="fa-regular fa-rectangle-list"></i> A comprar</a>
-  </nav>
-  {% endif %}
 <script src="{{ url_for('static', filename='js/escaner.js') }}"></script>
 <script src="{{ url_for('static', filename='js/confirmar.js') }}"></script>
-<script src="{{ url_for('static', filename='js/ocupado.js') }}"></script>
 </body>
 </html>

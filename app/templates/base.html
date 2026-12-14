@@ -62,6 +62,7 @@
     </div>
     {% set ep = request.endpoint %}
     <nav class="nav">
+      {% if current_user.es_mec %}{% include "mecanico/_menu.html" %}{% else %}
       <a href="{{ url_for('dashboard.index') }}" class="{{ 'active' if ep == 'dashboard.index' }}"><i class="fa-solid fa-gauge-high"></i> Tablero</a>
       <div class="nav-label">Taller</div>
       <a href="{{ url_for('ot.lista') }}" class="{{ 'active' if seccion == 'ot' }}"><i class="fa-solid fa-warehouse"></i> Taller (OT)</a>
@@ -82,6 +83,7 @@
       <a href="{{ url_for('contable.cierres') }}" class="nav-contable {{ 'active' if ep in ('contable.cierres', 'contable.cierre') }}"><i class="fa-solid fa-calendar-check"></i> Cierre mensual</a>
       <div class="nav-label">Sistema</div>
       <a href="{{ url_for('dashboard.configuracion') }}" class="{{ 'active' if ep == 'dashboard.configuracion' }}"><i class="fa-solid fa-gear"></i> Configuración</a>
+      {% endif %}
     </nav>
     <div class="sidebar-foot">
       <div class="avatar">{{ current_user.nombre[:1] }}</div>
