@@ -26,7 +26,7 @@ class TimestampMixin:
 
 class Usuario(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    email = db.Column(db.String(120), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)  # con qué ingresa: un email o un usuario corto
     nombre = db.Column(db.String(120), nullable=False)
     rol = db.Column(db.String(20), default="Mecanico", nullable=False)  # Admin | Mecanico | MEC
     telefono = db.Column(db.String(30))

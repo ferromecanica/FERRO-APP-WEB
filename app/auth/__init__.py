@@ -45,7 +45,7 @@ def login():
             if not siguiente or not siguiente.startswith("/"):
                 siguiente = url_for("dashboard.index")
             return redirect(siguiente)
-        flash("Email o contraseña incorrectos.", "error")
+        flash("Usuario o contraseña incorrectos.", "error")
     return render_template("auth/login.html")
 
 

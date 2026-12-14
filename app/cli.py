@@ -21,18 +21,20 @@ from .models import (
 
 def register_cli(app):
     @app.cli.command("crear-usuario")
-    @click.option("--email", prompt=True)
-    @click.option("--nombre", prompt=True)
+    @click.option("--email", "--usuario", "email", prompt="Usuario o email")
+    @click.option("--nombre", prompt="Nombre y apellido")
     @click.option("--rol", type=click.Choice(["Admin", "Mecanico", "MEC"]), default="Admin", show_default=True,
                   help="MEC: el mecánico, sin costos ni precios. Admin y Mecanico ven todo.")
     def crear_usuario(email, nombre, rol):
         """Crea un usuario (pide la contraseña sin mostrarla)."""
         email = email.strip().lower()  # el ingreso lo busca en minúsculas
         if Usuario.query.filter_by(email=email).first():
-            raise click.ClickException("Ya existe un usuario con ese email.")
-        password = getpass.getpass("Contraseña: ")
+            raise click.ClickException("Ya existe un usuario con ese nombre de ingreso.")
+        password = getpass.getpass("Contraseña (no se ve mientras se escribe): ")
         if len(password) < 8:
             raise click.ClickException("La contraseña debe tener al menos 8 caracteres.")
+        if getpass.getpass("Repetila: ") != password:
+            raise click.ClickException("Las dos contraseñas no coinciden. Probá de nuevo.")
         u = Usuario(email=email, nombre=nombre, rol=rol)
         u.set_password(password)
         db.session.add(u)

@@ -19,6 +19,22 @@ assert 'Contraseña' in b and 'Ingresar' in b, 'tiene que verse el formulario'
 # ── Pero un error sí se avisa ──
 b = c.post('/login', data={'email': 'nadie@ejemplo.com', 'password': 'loquesea'},
            follow_redirects=True).get_data(as_text=True)
-assert ('error', 'Email o contraseña incorrectos.') in carteles(b), carteles(b)
+assert ('error', 'Usuario o contraseña incorrectos.') in carteles(b), carteles(b)
+
+# ── Se puede ingresar con un usuario corto, no solo con un email ──
+import getpass
+import secrets
+from app.extensions import db
+from app.models import Usuario
+assert 'type="email"' not in b
+clave, corto = secrets.token_hex(8), 'x' + secrets.token_hex(2)
+respuestas = [clave, 'otra cosa', clave, clave]
+getpass.getpass = lambda *_: respuestas.pop(0)
+alta = lambda: app.test_cli_runner().invoke(args=['crear-usuario', '--rol', 'MEC'], input=f'{corto.upper()}\nBruno Prueba\n')
+assert 'no coinciden' in alta().output
+r = alta()
+assert 'creado' in r.output, r.output
+b = c.post('/login', data={'email': corto.upper(), 'password': clave}, follow_redirects=True).get_data(as_text=True)
+assert 'En el taller' in b
 
 print('LOGIN OK')
