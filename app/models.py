@@ -28,7 +28,7 @@ class Usuario(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(120), unique=True, nullable=False)
     nombre = db.Column(db.String(120), nullable=False)
-    rol = db.Column(db.String(20), default="Mecanico", nullable=False)  # Admin | Mecanico
+    rol = db.Column(db.String(20), default="Mecanico", nullable=False)  # Admin | Mecanico | MEC
     telefono = db.Column(db.String(30))
     password_hash = db.Column(db.String(256), nullable=False)
     activo = db.Column(db.Boolean, default=True, nullable=False)
@@ -44,10 +44,25 @@ class Usuario(UserMixin, db.Model):
     def es_admin(self):
         return self.rol == "Admin"
 
+    @property
+    def es_mec(self):
+        """El mecánico del taller: solo lo habilitado en permisos.py, y nada de plata.
+
+        "Mecanico" es otra cosa: es el rol de Iván, que ve todo.
+        """
+        return self.rol == "MEC"
+
+    @property
+    def firma(self):
+        """Con qué nombre quedan sus horas: el de pila, como Iván y Lucio."""
+        return (self.nombre.split() or ["?"])[0][:60]
+
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(Usuario, int(user_id))
+    """Un usuario desactivado queda afuera en el momento, aunque tenga la sesión abierta."""
+    usuario = db.session.get(Usuario, int(user_id))
+    return usuario if usuario is not None and usuario.activo else None
 
 
 class ConfigTaller(db.Model):
@@ -340,6 +355,11 @@ class OrdenTrabajo(TimestampMixin, db.Model):
         return sum(c.subtotal_costo for c in self.consumos)
 
     @property
+    def sin_precio(self):
+        """Cuántos repuestos cargó el mecánico que todavía no tienen precio."""
+        return sum(1 for c in self.consumos if c.falta_precio)
+
+    @property
     def abierta(self):
         return self.estado in ESTADOS_OT_ABIERTA
 
@@ -449,6 +469,8 @@ class ConsumoOT(db.Model):
     cantidad = db.Column(db.Float, nullable=False)
     precio_unitario = db.Column(db.Float, default=0, nullable=False)
     precio_costo = db.Column(db.Float, default=0, nullable=False)  # congelado al momento del consumo
+    # Lo cargó el mecánico, que no ve precios, y no salió con uno: hay que completarlo
+    falta_precio = db.Column(db.Boolean, default=False, nullable=False, server_default="0")
     fecha = db.Column(db.Date, default=date.today, nullable=False)
 
     ot = db.relationship("OrdenTrabajo", back_populates="consumos")

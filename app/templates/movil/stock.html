@@ -1,0 +1,27 @@
+{% extends "movil/base.html" %}
+{% block title %}Stock{% endblock %}
+{% block atras %}<a class="movil-link" href="{{ url_for('movil.inicio') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
+{% block content %}
+{# Cantidad y lugar, nada más: acá no van precios, costos ni proveedores #}
+<form method="get" class="movil-form" style="margin:0 0 14px">
+  <input type="search" name="q" value="{{ q }}" placeholder="Nombre, auto o código…" autocomplete="off"
+         data-escaner="enviar" enterkeyhint="search" aria-label="Buscar en el stock">
+</form>
+{% if q %}
+<h2 class="movil-titulo">Encontrados <span>{{ cuantos }}</span></h2>
+{% for r in repuestos %}
+<div class="movil-rep">
+  <div><strong>{{ r.nombre }}</strong>
+    <div class="muted small">#{{ r.id }}{% if r.marca %} · {{ r.marca }}{% endif %}{% if r.nro_parte %} · {{ r.nro_parte }}{% endif %}</div>
+    {% set auto = [r.comp_marca, r.comp_modelo, r.comp_motor] | select | join(' ') %}
+    {% if auto %}<div class="muted small"><i class="fa-solid fa-car-side"></i> {{ auto }}</div>{% endif %}
+    <div class="small"><i class="fa-solid fa-location-dot" style="color:var(--accent)"></i> {{ r.ubicacion or 'Sin ubicación cargada' }}</div></div>
+  <div class="movil-rep-stock {{ 'sin' if r.stock_actual <= 0 }}"><strong>{{ r.stock_actual | numero(1) | replace(',0', '') }}</strong>
+    <span class="muted small">{{ 'hay' if r.stock_actual > 0 else 'no hay' }}</span></div>
+</div>
+{% else %}<div class="empty"><i class="fa-solid fa-box-open"></i>No encontré nada con «{{ q }}».</div>{% endfor %}
+{% if cuantos > repuestos | length %}<p class="muted small">Se ven los primeros {{ repuestos | length }}. Escribí algo más para achicar la búsqueda.</p>{% endif %}
+{% else %}
+<div class="empty"><i class="fa-solid fa-magnifying-glass"></i>Escribí qué buscás o escaneá el código para ver si hay y dónde está.</div>
+{% endif %}
+{% endblock %}

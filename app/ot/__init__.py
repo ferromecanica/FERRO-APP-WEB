@@ -3,7 +3,7 @@ import secrets
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required
 from sqlalchemy import or_
 
 from ..extensions import db, sin_acentos
@@ -26,6 +26,7 @@ from ..models import (
     Repuesto,
     TareaOT,
     Turno,
+    Usuario,
     Vehiculo,
     Venta,
     VentaItem,
@@ -67,7 +68,8 @@ def _en_proceso(ot):
 
 def _volver(ot_o_id, seccion=None):
     ot_id = ot_o_id if isinstance(ot_o_id, int) else ot_o_id.id
-    destino = "movil.ot" if request.values.get("volver") == "movil" else ".detalle"
+    # El MEC solo tiene la vista del celular
+    destino = "movil.ot" if request.values.get("volver") == "movil" or current_user.es_mec else ".detalle"
     return redirect(url_for(destino, id=ot_id) + (f"#{seccion}" if seccion else ""))
 
 
@@ -79,8 +81,10 @@ def _fecha(campo, defecto=None):
 
 
 def _mecanicos():
-    usados = [m for (m,) in db.session.query(RegistroHoras.mecanico).distinct() if m]
-    return sorted(set(usados) | {"Iván", "Lucio"})
+    """Iván primero, que es el que viene elegido al cargar horas."""
+    usados = {m for (m,) in db.session.query(RegistroHoras.mecanico).distinct() if m}
+    usados |= {u.firma for u in Usuario.query.filter_by(rol="MEC", activo=True)}
+    return ["Iván", "Lucio"] + sorted(usados - {"Iván", "Lucio"})
 
 
 # ─────────────────────────────── Listado y alta ─────────────────────────────
@@ -417,7 +421,8 @@ def horas_agregar(id):
     if ot is None:
         return _volver(id)
     horas = numero_ar(request.form.get("horas"))
-    mecanico = request.form.get("mecanico", "").strip()
+    # El MEC carga a su nombre, diga lo que diga el formulario
+    mecanico = current_user.firma if current_user.es_mec else request.form.get("mecanico", "").strip()
     if not horas or horas <= 0 or not mecanico:
         flash("Indicá mecánico y horas.", "error")
     else:
@@ -536,6 +541,8 @@ def consumo_editar(cid):
                 descripcion=request.form.get("descripcion", "").strip() if es_varios else None,
                 precio_costo=(numero_ar(request.form.get("costo")) or 0) if es_varios else None,
             )
+            if precio:
+                consumo.falta_precio = False
             db.session.commit()
     return _volver(consumo.ot_id, "repuestos")
 

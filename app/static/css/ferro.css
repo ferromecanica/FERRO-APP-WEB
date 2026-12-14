@@ -597,6 +597,29 @@ body.movil { background: var(--bg); font-size: 16px; }
 .movil-form { display: grid; gap: 8px; margin-top: 10px; }
 .movil-form input, .movil-form select, .movil-form textarea { font-size: 1rem; padding: 12px; }
 .movil-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.movil-historial { display: flex; align-items: center; gap: 8px; padding: 11px 12px; margin-bottom: 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--accent-ink); font-weight: 600; }
+.movil-historial .muted { margin-left: auto; font-weight: 400; }
+.movil-aparte { margin-top: 12px; }
+.movil-aparte summary { padding: 8px 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+.movil-rep { display: flex; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.movil-rep-stock { text-align: center; min-width: 54px; }
+.movil-rep-stock strong { display: block; font-family: var(--font-display); font-size: 1.35rem; color: var(--ok); line-height: 1.1; }
+.movil-rep-stock.sin strong { color: var(--danger); }
+.movil-datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+.movil-datos dt { color: var(--muted); }
+.movil-datos dd { margin: 0; text-align: right; word-break: break-word; }
+/* Las tres solapas del mecánico, abajo, donde llega el pulgar */
+body.con-nav .movil-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.movil-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(3, 1fr);
+  background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.movil-nav a { display: grid; justify-items: center; gap: 4px; padding: 10px 0 9px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.movil-nav a:hover { text-decoration: none; }
+.movil-nav a i { font-size: 1.15rem; }
+.movil-nav a.active { color: var(--accent-ink); }
+.falta-precio { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 600;
+  white-space: nowrap; background: var(--accent-soft); color: var(--accent-ink); }
 .btn-grande { justify-content: center; padding: 14px; font-size: 1rem; }
 
 /* ── Visor de fotos ────────────────────────────────────── */

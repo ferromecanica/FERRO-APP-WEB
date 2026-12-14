@@ -10,6 +10,8 @@
   <div><strong>{{ ot.vehiculo.descripcion or 'Vehículo' }}</strong><div class="muted small">OT {{ ot.id }} · {{ ot.cliente.nombre if ot.cliente else 'Sin cliente' }}</div></div>
   {{ estado(ot.estado) }}
 </div>
+<a class="movil-historial" href="{{ url_for('movil.vehiculo', id=ot.vehiculo_id) }}"><i class="fa-solid fa-clock-rotate-left"></i> Qué se le hizo antes
+  <span class="muted small">{{ ot.vehiculo.ordenes | length }} OT</span></a>
 {% if ot.detalle %}<div class="movil-motivo"><i class="fa-solid fa-comment-dots"></i> {{ ot.detalle }}</div>{% endif %}
 
 {# Cada sección saca sus propias fotos: no hay que elegir dónde van #}
@@ -41,6 +43,37 @@
   {% endif %}
 </section>
 
+{# Solo para el mecánico: carga lo que usó y el precio lo ven (o lo completan) los demás #}
+{% if current_user.es_mec %}
+<section class="movil-seccion" id="repuestos">
+  <h2><i class="fa-solid fa-box-open"></i> Repuestos usados</h2>
+  {% for c in ot.consumos %}<div class="movil-item"><strong>{{ c.cantidad | numero(2) | replace(',00', '') }} ×</strong> {{ c.descripcion }}</div>
+  {% else %}<div class="muted small">Sin repuestos cargados.</div>{% endfor %}
+  {% if abierta %}
+  <form method="post" action="{{ url_for('movil.repuesto_agregar', id=ot.id) }}" class="movil-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="stock">
+    <input name="repuesto" list="lista-repuestos" autocomplete="off" required data-escaner placeholder="Buscá por nombre o código…">
+    <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}">quedan {{ r.stock_actual | numero(1) | replace(',0', '') }}{% if r.ubicacion %} · {{ r.ubicacion }}{% endif %}</option>{% endfor %}</datalist>
+    <div class="movil-fila">
+      <input name="cantidad" inputmode="decimal" value="1" aria-label="Cantidad" required>
+      <button class="btn btn-primary btn-grande" data-ocupado="Cargando…"><i class="fa-solid fa-plus"></i> Cargar</button>
+    </div>
+  </form>
+  <details class="movil-aparte">
+    <summary>¿No está en el stock?</summary>
+    <form method="post" action="{{ url_for('movil.repuesto_agregar', id=ot.id) }}" class="movil-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="varios">
+      <input name="descripcion" placeholder="Qué usaste. Ej.: abrazadera 1 pulgada" maxlength="300" required>
+      <div class="movil-fila">
+        <input name="cantidad" inputmode="decimal" value="1" aria-label="Cantidad" required>
+        <button class="btn btn-primary btn-grande" data-ocupado="Anotando…"><i class="fa-solid fa-pen"></i> Anotar</button>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="movil-seccion" id="horas">
   <h2><i class="fa-solid fa-screwdriver-wrench"></i> Horas <span class="muted small">{{ ot.horas_insumidas | numero(1) }} h</span></h2>
   {% for h in ot.horas %}
@@ -49,10 +82,14 @@
   {% if abierta %}
   <form method="post" action="{{ url_for('ot.horas_agregar', id=ot.id) }}" class="movil-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="volver" value="movil">
+    {% if current_user.es_mec %}
+    <input name="horas" inputmode="decimal" placeholder="Tus horas (1,5)" required>
+    {% else %}
     <div class="movil-fila">
       <select name="mecanico">{% for m in mecanicos %}<option {{ 'selected' if loop.first }}>{{ m }}</option>{% endfor %}</select>
       <input name="horas" inputmode="decimal" placeholder="Horas (1,5)" required>
     </div>
+    {% endif %}
     <input name="detalle" placeholder="Qué se hizo (opcional)">
     <input type="hidden" name="fecha" value="{{ hoy.isoformat() }}">
     <button class="btn btn-primary btn-grande"><i class="fa-solid fa-plus"></i> Cargar horas</button>

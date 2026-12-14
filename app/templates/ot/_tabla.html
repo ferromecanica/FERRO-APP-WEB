@@ -18,7 +18,7 @@
   {% for ot in ordenes %}
     <tr class="clickable" onclick="location='{{ url_for('ot.detalle', id=ot.id) }}'">
       <td class="centro" data-movil="OT"><strong>{{ ot.id }}</strong></td>
-      <td class="centro">{{ badge(ot.estado) }}{% if ot.por_cobrar %} {{ badge('Por cobrar') }}{% endif %}</td>
+      <td class="centro">{{ badge(ot.estado) }}{% if ot.por_cobrar %} {{ badge('Por cobrar') }}{% endif %}{% if ot.sin_precio %} <span class="falta-precio">Falta precio</span>{% endif %}</td>
       <td class="centro">{% with patente=ot.vehiculo.patente %}{% include "partials/_patente.html" %}{% endwith %}
         <div class="muted veh-bajo-chapa">{% if ot.vehiculo.tipo != 'Auto' %}<i class="fa-solid {{ ot.vehiculo.icono }}"></i> {% endif %}{{ ot.vehiculo.corto | truncate(18) }}</div></td>
       <td class="izq envuelve hide-sm destacado">{% if ot.cliente %}{{ ot.cliente.nombre }}{% else %}<span class="muted">Sin cliente</span>{% endif %}</td>

@@ -1,0 +1,33 @@
+{% extends "movil/base.html" %}
+{% from "partials/macros.html" import estado %}
+{% block title %}{{ v.patente | patente_texto }}{% endblock %}
+{% block atras %}<a class="movil-link" href="{{ url_for('movil.inicio') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
+{% block completa %}<a class="movil-link" href="{{ url_for('clientes.vehiculo_detalle', id=v.id) }}" title="Ver en versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}
+{% block content %}
+<div class="movil-cabecera">
+  {% with patente=v.patente, tam='1.05rem' %}{% include "partials/_patente.html" %}{% endwith %}
+  <div><strong>{{ v.descripcion or 'Vehículo' }}</strong></div>
+</div>
+<section class="movil-seccion">
+  <dl class="movil-datos">
+    {% for nombre, valor in [('Año', v.anio), ('Año del motor', v.anio_motor), ('Color', v.color), ('Tracción', v.traccion),
+                             ('VIN', v.vin), ('ECU', [v.ecu_marca, v.ecu_modelo] | select | join(' '))] if valor %}
+    <dt>{{ nombre }}</dt><dd>{{ valor }}</dd>{% endfor %}
+    <dt>{{ v.datos_tipo.uso }}</dt><dd>{{ v.kilometraje | uso(v) }}</dd>
+  </dl>
+</section>
+
+<h2 class="movil-titulo">Qué se le hizo <span>{{ v.ordenes | length }}</span></h2>
+{% for ot in v.ordenes %}
+<a class="movil-ot" href="{{ url_for('movil.ot', id=ot.id) }}">
+  <div class="movil-ot-top"><strong>{{ ot.fecha_ingreso | fecha }}</strong>{{ estado(ot.estado) }}</div>
+  <div class="movil-ot-auto">{{ ot.detalle or 'Sin detalle' }}</div>
+  {% for campo, nombre, detalle in v.checklist if ot[campo] %}
+    <div class="small">✓ {{ nombre }}{% if detalle and ot[detalle] %}: {{ ot[detalle] }}{% endif %}</div>{% endfor %}
+  {% for t in ot.tareas %}<div class="small">· {{ t.descripcion }}</div>{% endfor %}
+  {% for c in ot.consumos %}<div class="muted small">{{ c.cantidad | numero(2) | replace(',00', '') }} × {{ c.descripcion }}</div>{% endfor %}
+  {% if ot.otros %}<div class="small">{{ ot.otros }}</div>{% endif %}
+  <div class="movil-ot-pie"><span>OT {{ ot.id }}</span><span>{{ ot.km_entrada | uso(v) }}</span></div>
+</a>
+{% else %}<div class="empty"><i class="fa-regular fa-clipboard"></i>Es la primera vez que viene.</div>{% endfor %}
+{% endblock %}

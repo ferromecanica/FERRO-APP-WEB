@@ -10,11 +10,13 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ferro.css') }}">
 </head>
-<body class="movil">
+<body class="movil{{ ' con-nav' if current_user.es_mec }}">
   <header class="movil-top">
     {% block atras %}<span></span>{% endblock %}
     <a class="movil-marca" href="{{ url_for('movil.inicio') }}"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt=""> Taller Ferro</a>
-    {% block completa %}<a class="movil-link" href="{{ url_for('dashboard.index') }}" title="Versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}
+    {# El MEC no tiene versión completa: en ese lugar va la salida #}
+    {% if current_user.es_mec %}<a class="movil-link" href="{{ url_for('auth.logout') }}" title="Salir"><i class="fa-solid fa-arrow-right-from-bracket"></i></a>
+    {% else %}{% block completa %}<a class="movil-link" href="{{ url_for('dashboard.index') }}" title="Versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}{% endif %}
   </header>
   <main class="movil-main">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -23,7 +25,16 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  {% if current_user.es_mec %}
+  {% set ep = request.endpoint %}
+  <nav class="movil-nav">
+    <a href="{{ url_for('movil.inicio') }}" class="{{ 'active' if ep in ('movil.inicio', 'movil.ot', 'movil.vehiculo') }}"><i class="fa-solid fa-warehouse"></i> Taller</a>
+    <a href="{{ url_for('movil.turnos') }}" class="{{ 'active' if ep == 'movil.turnos' }}"><i class="fa-regular fa-calendar-check"></i> Turnos</a>
+    <a href="{{ url_for('movil.stock') }}" class="{{ 'active' if ep == 'movil.stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
+  </nav>
+  {% endif %}
 <script src="{{ url_for('static', filename='js/escaner.js') }}"></script>
 <script src="{{ url_for('static', filename='js/confirmar.js') }}"></script>
+<script src="{{ url_for('static', filename='js/ocupado.js') }}"></script>
 </body>
 </html>

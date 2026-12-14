@@ -23,9 +23,11 @@ def register_cli(app):
     @app.cli.command("crear-usuario")
     @click.option("--email", prompt=True)
     @click.option("--nombre", prompt=True)
-    @click.option("--rol", type=click.Choice(["Admin", "Mecanico"]), default="Admin", show_default=True)
+    @click.option("--rol", type=click.Choice(["Admin", "Mecanico", "MEC"]), default="Admin", show_default=True,
+                  help="MEC: el mecánico, sin costos ni precios. Admin y Mecanico ven todo.")
     def crear_usuario(email, nombre, rol):
         """Crea un usuario (pide la contraseña sin mostrarla)."""
+        email = email.strip().lower()  # el ingreso lo busca en minúsculas
         if Usuario.query.filter_by(email=email).first():
             raise click.ClickException("Ya existe un usuario con ese email.")
         password = getpass.getpass("Contraseña: ")

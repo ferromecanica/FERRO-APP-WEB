@@ -65,6 +65,10 @@ def create_app(config_class=Config):
 
         app.before_request(ingreso_automatico)
 
+    from .permisos import limitar_mecanico
+
+    app.before_request(limitar_mecanico)
+
     from .services.backup import respaldar_si_toca
 
     @app.before_request

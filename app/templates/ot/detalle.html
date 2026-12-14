@@ -125,6 +125,12 @@
     {# ───── Repuestos e insumos ───── #}
     <div class="card" id="repuestos">
       {{ encabezado('fa-box-open', 'Repuestos e insumos', (ot.consumos | length) ~ ' ítems') }}
+      {% if ot.sin_precio %}
+      <div class="card-body" style="padding-bottom:0"><div class="campo-falta" style="margin:0">
+        <i class="fa-solid fa-triangle-exclamation" style="color:var(--accent)"></i>
+        {{ 'Hay un repuesto cargado' if ot.sin_precio == 1 else 'Hay ' ~ ot.sin_precio ~ ' repuestos cargados' }} por el mecánico sin precio:
+        {{ 'completalo con el lápiz antes de cerrar la OT.' if editable else 'la OT ya está cerrada, para completarlo hay que reabrirla.' }}</div></div>
+      {% endif %}
       {% if ot.consumos %}
       <div class="table-wrap"><table class="lista-movil">
         <thead><tr><th>Artículo</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Subtotal</th><th class="num hide-sm">Costo</th>{% if editable %}<th></th>{% endif %}</tr></thead>
@@ -134,7 +140,7 @@
           <tr id="consumo-{{ c.id }}">
             <td class="destacado">{{ c.descripcion }}{% if not es_varios %}<div class="muted small">#{{ c.repuesto_id }} · stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ c.cantidad | numero(2) | replace(',00', '') }}</td>
-            <td class="num" data-titulo="Precio">{{ c.precio_unitario | pesos }}</td>
+            <td class="num" data-titulo="Precio">{% if c.falta_precio %}<span class="falta-precio">Falta precio</span>{% else %}{{ c.precio_unitario | pesos }}{% endif %}</td>
             <td class="num" data-titulo="Subtotal">{{ c.subtotal | pesos }}</td>
             <td class="num hide-sm muted solo-escritorio" data-titulo="Costo">{{ c.subtotal_costo | pesos }}</td>
             {% if editable %}<td class="num">{{ acciones('consumo-' ~ c.id, url_for('ot.consumo_eliminar', cid=c.id), '¿Quitar ' ~ (c.descripcion | replace("'", "")) ~ '? Si es del stock, vuelve al stock.') }}</td>{% endif %}
@@ -348,8 +354,9 @@
     <span>Calculado <strong>{{ total_calculado | pesos }}</strong></span>
     <span>Costo mat. <strong>{{ ot.costo_repuestos | pesos }}</strong></span>
   </div>
-  {% if not ot.tareas or not ot.horas %}
+  {% if not ot.tareas or not ot.horas or ot.sin_precio %}
   <div class="dialogo-avisos">
+    {% if ot.sin_precio %}<span><i class="fa-solid fa-triangle-exclamation"></i> Hay repuestos sin precio: el total calculado está de menos.</span>{% endif %}
     {% if not ot.tareas %}<span><i class="fa-solid fa-triangle-exclamation"></i> No cargaste tareas realizadas.</span>{% endif %}
     {% if not ot.horas %}<span><i class="fa-solid fa-triangle-exclamation"></i> No hay horas registradas.</span>{% endif %}
   </div>
