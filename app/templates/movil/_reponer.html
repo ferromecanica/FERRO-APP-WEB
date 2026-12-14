@@ -1,0 +1,9 @@
+{# Botón para anotar algo en "A comprar" sin salir de donde se está #}
+{% macro reponer(que, cantidad, anotados, nota='', ot='', q='') -%}
+{% if (que if que is number else que | lower) in anotados %}<span class="movil-anotado"><i class="fa-solid fa-check"></i> Ya anotado</span>
+{% else %}<form method="post" action="{{ url_for('movil.comprar_nuevo') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="que" value="{{ que }}">
+  <input type="hidden" name="cantidad" value="{{ cantidad | numero(2) }}"><input type="hidden" name="nota" value="{{ nota }}">
+  <input type="hidden" name="ot" value="{{ ot }}"><input type="hidden" name="q" value="{{ q }}">
+  <button class="btn btn-sm" data-ocupado="Anotando…"><i class="fa-solid fa-cart-plus"></i> Reponer</button></form>{% endif %}
+{%- endmacro %}

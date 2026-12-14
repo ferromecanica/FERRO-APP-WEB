@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 from wsgi import app
 from app.extensions import db
-from app.models import (Cliente, ConsumoOT, FotoOT, OrdenTrabajo, RegistroHoras, Repuesto, Turno, Usuario, Vehiculo)
+from app.models import (AComprar, Cliente, ConsumoOT, FotoOT, OrdenTrabajo, RegistroHoras, Repuesto, Turno, Usuario, Vehiculo)
 from app.permisos import PERMITIDO_MEC
 
 app.config['WTF_CSRF_ENABLED'] = False
@@ -22,7 +22,8 @@ with app.app_context():
         u = Usuario(email=f'{mail}-{sufijo}@ferro.test', nombre=nombre, rol=rol)
         u.set_password(CLAVE)
         db.session.add(u)
-    cli = Cliente(nombre='Dueño de Prueba', telefono='3415557788')
+    cli = Cliente(nombre='Dueño de Prueba', telefono='3415557788', email='secreto@ejemplo.com',
+                  direccion='Calle Oculta 123', cuit='20-11111111-2', notas='NOTAINTERNA')
     veh = Vehiculo(patente=f'P{sufijo.upper()}', cliente=cli, marca='VW', modelo='Gol', kilometraje=90000)
     # precios bien reconocibles, para buscarlos en el HTML
     rep = Repuesto(nombre=f'Filtro prueba {sufijo}', marca='MAHLE', proveedor='PROVEESECRETO', stock_actual=5,
@@ -42,7 +43,7 @@ with app.app_context():
     db.session.add(Turno(fecha=date.today() + timedelta(days=1), cliente=cli, vehiculo=veh, motivo='Embrague',
                          telefono='3415557788'))
     db.session.commit()
-    oid, vieja_id, vid, rid, sid = ot.id, vieja.id, veh.id, rep.id, sinp.id
+    oid, vieja_id, vid, rid, sid, cid = ot.id, vieja.id, veh.id, rep.id, sinp.id, cli.id
 
 mec, ivan = app.test_client(), app.test_client()
 b = B(mec.post('/login', data={'email': f'mec-{sufijo}@ferro.test', 'password': CLAVE}, follow_redirects=True))
@@ -75,11 +76,12 @@ def limpia(url):
     h = B(r)
     visible = re.sub(r'<script.*?</script>', '', h, flags=re.S)
     for malo in ['$', '77.123', '77123', '55.321', '55321', '66.999', '66999', '5557788', 'PROVEESECRETO',
-                 'wa.me', 'cost', 'recio', 'anancia']:
+                 'secreto@', 'Oculta', '11111111', 'NOTAINTERNA', 'wa.me', 'cost', 'recio', 'anancia']:
         assert malo not in visible, (url, malo)
     return h
 for url in ['/movil/', f'/movil/?q=P{sufijo}', f'/movil/ot/{oid}', f'/movil/ot/{vieja_id}', f'/movil/vehiculo/{vid}',
-            '/movil/stock', '/movil/turnos']:
+            '/movil/stock', '/movil/turnos', '/movil/vehiculos', f'/movil/vehiculos?q=P{sufijo}', '/movil/clientes',
+            '/movil/clientes?q=dueno+gol', f'/movil/cliente/{cid}', '/movil/comprar']:
     limpia(url)
 assert '5W-30' in B(mec.get(f'/movil/vehiculo/{vid}')) and 'Embrague' in B(mec.get('/movil/turnos'))
 assert 'E4 · 2' in limpia(f'/movil/stock?q={sufijo}+mahle')
@@ -106,14 +108,39 @@ with app.app_context():
     assert (stock.precio_unitario, stock.precio_costo, stock.falta_precio) == (77123, 55321, False)
     assert (varios.precio_unitario, varios.falta_precio, sinp.falta_precio) == (0, True, True)
     assert db.session.get(Repuesto, rid).stock_actual == 3 and ot.sin_precio == 2
-    cid = varios.id
+    varios_id = varios.id
+
+# ── Vehículos y clientes: ve las OT, y el teléfono no se confirma ni buscándolo ──
+b = B(mec.get(f'/movil/cliente/{cid}'))
+assert 'Service viejo' in b and f'/movil/vehiculo/{vid}' in b and f'/movil/ot/{vieja_id}' in b
+assert 'Dueño de Prueba' in B(mec.get('/movil/clientes?q=dueno')) and 'Dueño de Prueba' in B(mec.get(f'/movil/vehiculo/{vid}'))
+for secreto in ['5557788', 'Oculta', 'NOTAINTERNA', '11111111']:
+    assert 'Dueño de Prueba' not in B(mec.get(f'/movil/clientes?q={secreto}')), secreto
+
+# ── A comprar: anota desde la OT, desde el stock o a mano; no se repite ni se tilda ──
+C = lambda **d: mec.post('/movil/comprar', data=d)
+b = limpia(f'/movil/ot/{oid}')
+assert 'Reponer' in b and 'name="cantidad" value="2,00"' in b   # con coma: '1.375' se leería 1375
+assert C(que=str(rid), cantidad='2.0', nota=f'Se usó en la OT {oid}', ot=str(oid)).location.endswith(f'/movil/ot/{oid}#repuestos')
+assert 'Ya anotado' in limpia(f'/movil/ot/{oid}') and 'Ya anotado' in limpia(f'/movil/stock?q={sufijo}+mahle')
+C(que=f'{rid} · repetido'); C(que='Trapos'); C(que='trapos'); C(que='  '); C(que='Guantes', cantidad='-1')
+assert '/movil/stock?q=mahle' in C(que=str(sid), cantidad='1', q='mahle').location
+with app.app_context():
+    suyos = AComprar.query.filter_by(anotado_por='Bruno Prueba').order_by(AComprar.id).all()
+    assert [(a.repuesto_id, a.texto, a.cantidad) for a in suyos] == [(rid, None, 2), (None, 'Trapos', 1), (sid, None, 1)]
+    aid = suyos[0].id
+b = limpia('/movil/comprar')
+assert 'Trapos' in b and f'Se usó en la OT {oid}' in b
+assert mec.post(f'/stock/comprar/{aid}/listo').status_code == 403 and mec.post(f'/stock/comprar/{aid}/eliminar').status_code == 403
+b = B(ivan.get('/stock/comprar'))
+assert 'Bruno Prueba' in b and '$ 110.642' in b     # Iván ve quién lo anotó y cuánto sale (2 × 55.321)
 print('MECÁNICO OK')
 
 # ── Iván ve todo, con el aviso, y lo completa ──
 b = B(ivan.get(f'/ot/{oid}'))
 assert '77.123' in b and 'Hay 2 repuestos cargados' in b and b.count('Falta precio') == 2
 assert 'Falta precio' in B(ivan.get('/ot/'))
-b = B(ivan.post(f'/ot/consumos/{cid}/editar', follow_redirects=True,
+b = B(ivan.post(f'/ot/consumos/{varios_id}/editar', follow_redirects=True,
                 data={'cantidad': '1', 'precio': '2.500', 'costo': '1.000', 'descripcion': 'Abrazadera'}))
 assert 'Hay un repuesto cargado' in b and '2.500' in b
 b = B(ivan.get(f'/movil/ot/{oid}'))

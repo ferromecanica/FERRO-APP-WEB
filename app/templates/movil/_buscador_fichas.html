@@ -1,0 +1,10 @@
+{# Vehículos y clientes: el mismo buscador con dos pestañas #}
+<div class="segmented movil-pestanas">
+  <a class="seg {{ 'active' if cual == 'vehiculos' }}" href="{{ url_for('movil.vehiculos', q=q or None) }}"><i class="fa-solid fa-car-side"></i> Vehículos</a>
+  <a class="seg {{ 'active' if cual == 'clientes' }}" href="{{ url_for('movil.clientes', q=q or None) }}"><i class="fa-solid fa-user-group"></i> Clientes</a>
+</div>
+<form class="movil-buscar" method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input name="q" value="{{ q }}" placeholder="Nombre, patente o modelo…" autocomplete="off" enterkeyhint="search" aria-label="Buscar">
+</form>
+<h2 class="movil-titulo">{{ 'Encontrados' if q else 'Todos' }} <span>{{ cuantos }}</span></h2>

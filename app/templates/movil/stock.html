@@ -1,4 +1,5 @@
 {% extends "movil/base.html" %}
+{% from "movil/_reponer.html" import reponer %}
 {% block title %}Stock{% endblock %}
 {% block atras %}<a class="movil-link" href="{{ url_for('movil.inicio') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
 {% block content %}
@@ -15,7 +16,8 @@
     <div class="muted small">#{{ r.id }}{% if r.marca %} · {{ r.marca }}{% endif %}{% if r.nro_parte %} · {{ r.nro_parte }}{% endif %}</div>
     {% set auto = [r.comp_marca, r.comp_modelo, r.comp_motor] | select | join(' ') %}
     {% if auto %}<div class="muted small"><i class="fa-solid fa-car-side"></i> {{ auto }}</div>{% endif %}
-    <div class="small"><i class="fa-solid fa-location-dot" style="color:var(--accent)"></i> {{ r.ubicacion or 'Sin ubicación cargada' }}</div></div>
+    <div class="small"><i class="fa-solid fa-location-dot" style="color:var(--accent)"></i> {{ r.ubicacion or 'Sin ubicación cargada' }}</div>
+    <div style="margin-top:8px">{{ reponer(r.id, 1, anotados, q=q) }}</div></div>
   <div class="movil-rep-stock {{ 'sin' if r.stock_actual <= 0 }}"><strong>{{ r.stock_actual | numero(1) | replace(',0', '') }}</strong>
     <span class="muted small">{{ 'hay' if r.stock_actual > 0 else 'no hay' }}</span></div>
 </div>

@@ -610,11 +610,17 @@ body.movil { background: var(--bg); font-size: 16px; }
 .movil-datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
 .movil-datos dt { color: var(--muted); }
 .movil-datos dd { margin: 0; text-align: right; word-break: break-word; }
-/* Las tres solapas del mecánico, abajo, donde llega el pulgar */
+.movil-item.con-accion { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.movil-item.con-accion form { flex: none; }
+.movil-anotado { color: var(--ok); font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.movil-pestanas { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
+.movil-pestanas .seg { text-align: center; justify-content: center; }
+.movil-pestanas .seg:hover { text-decoration: none; }
+/* Las solapas del mecánico, abajo, donde llega el pulgar */
 body.con-nav .movil-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-.movil-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(3, 1fr);
+.movil-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
-.movil-nav a { display: grid; justify-items: center; gap: 4px; padding: 10px 0 9px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.movil-nav a { display: grid; justify-items: center; gap: 4px; padding: 10px 0 9px; font-size: .72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .movil-nav a:hover { text-decoration: none; }
 .movil-nav a i { font-size: 1.15rem; }
 .movil-nav a.active { color: var(--accent-ink); }

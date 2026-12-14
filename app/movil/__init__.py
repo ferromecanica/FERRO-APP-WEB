@@ -10,14 +10,17 @@ from flask_login import current_user, login_required
 from sqlalchemy import or_
 
 from ..extensions import db, sin_acentos
-from ..models import ESTADOS_OT_ABIERTA, OrdenTrabajo, Repuesto, RepuestoMarca, Turno, Vehiculo
+from ..models import (
+    ESTADOS_OT_ABIERTA, AComprar, Cliente, OrdenTrabajo, Repuesto, RepuestoMarca, Turno, Vehiculo,
+)
 from ..ot import _en_proceso, _mecanicos
+from ..stock import _lo_que_se_anoto
 from ..services.stock import buscar_repuesto, consumir_en_ot, para_elegir, repuesto_varios
 from ..validaciones import numero_ar
 
 bp = Blueprint("movil", __name__)
 
-TOPE_STOCK = 40  # cuántos repuestos se muestran por búsqueda
+TOPE = 40  # cuántos renglones se muestran por búsqueda
 
 
 @bp.before_request
@@ -44,7 +47,8 @@ def inicio():
 def ot(id):
     orden = db.get_or_404(OrdenTrabajo, id)
     repuestos = para_elegir() if current_user.es_mec and orden.abierta else []
-    return render_template("movil/ot.html", ot=orden, mecanicos=_mecanicos(), repuestos=repuestos)
+    return render_template("movil/ot.html", ot=orden, mecanicos=_mecanicos(), repuestos=repuestos,
+                           anotados=_ya_anotado())
 
 
 @bp.route("/ot/<int:id>/repuestos", methods=["POST"])
@@ -91,10 +95,88 @@ def repuesto_agregar(id):
     return volver
 
 
+# ─────────────────────────── Vehículos y clientes ───────────────────────────
+
+
+def _buscar(consulta, q, campos):
+    """Cada palabra tiene que aparecer en alguno de los campos, sin mirar acentos."""
+    for palabra in q.split():
+        like = f"%{sin_acentos(palabra)}%"
+        consulta = consulta.filter(or_(*[db.func.sin_acentos(c).ilike(like) for c in campos]))
+    return consulta
+
+
+@bp.route("/vehiculos")
+def vehiculos():
+    q = request.args.get("q", "").strip()
+    consulta = _buscar(Vehiculo.query.outerjoin(Cliente), q, [
+        Vehiculo.patente, Vehiculo.marca, Vehiculo.modelo, Vehiculo.motor, Vehiculo.color, Vehiculo.nombre,
+        Vehiculo.casco, Cliente.nombre])
+    return render_template("movil/vehiculos.html", q=q, cuantos=consulta.count(),
+                           vehiculos=consulta.order_by(Vehiculo.id.desc()).limit(TOPE).all())
+
+
 @bp.route("/vehiculo/<int:id>")
 def vehiculo(id):
-    """Qué se le hizo antes: trabajos, repuestos y aceites. Sin plata y sin datos del dueño."""
+    """Qué se le hizo antes: trabajos, repuestos y aceites. Sin plata."""
     return render_template("movil/vehiculo.html", v=db.get_or_404(Vehiculo, id))
+
+
+@bp.route("/clientes")
+def clientes():
+    q = request.args.get("q", "").strip()
+    # No se busca por teléfono ni por notas: si no se ven, tampoco se confirman buscando
+    consulta = _buscar(Cliente.query.outerjoin(Vehiculo), q, [
+        Cliente.nombre, Vehiculo.patente, Vehiculo.marca, Vehiculo.modelo]).distinct()
+    return render_template("movil/clientes.html", q=q, cuantos=consulta.count(),
+                           clientes=consulta.order_by(Cliente.id.desc()).limit(TOPE).all())
+
+
+@bp.route("/cliente/<int:id>")
+def cliente(id):
+    """Quién es, qué vehículos tiene y qué se le hizo. Ni teléfono, ni dirección, ni CUIT, ni notas."""
+    return render_template("movil/cliente.html", c=db.get_or_404(Cliente, id))
+
+
+# ──────────────────────────────── A comprar ─────────────────────────────────
+
+
+def _ya_anotado():
+    """Lo que ya está en la libreta, para no anotarlo dos veces: ids del stock y textos a mano."""
+    pendientes = AComprar.query.filter_by(comprado=False).all()
+    return {p.repuesto_id or (p.texto or "").lower() for p in pendientes}
+
+
+@bp.route("/comprar")
+def comprar():
+    """La misma libreta que ven Iván y Lucio, sin lo que sale."""
+    pendientes = AComprar.query.filter_by(comprado=False).order_by(AComprar.creado.desc()).all()
+    return render_template("movil/comprar.html", pendientes=pendientes, repuestos=para_elegir())
+
+
+@bp.route("/comprar", methods=["POST"])
+def comprar_nuevo():
+    """Anota en la libreta. Se llama desde la propia lista, desde el stock o desde una OT."""
+    repuesto, texto = _lo_que_se_anoto(request.form.get("que"))
+    texto = texto[:200] if texto else None
+    cantidad = numero_ar(request.form.get("cantidad") or "1")
+    if not repuesto and not texto:
+        flash("Escribí qué hay que comprar.", "error")
+    elif not cantidad or cantidad <= 0:
+        flash("Revisá la cantidad.", "error")
+    elif (repuesto.id if repuesto else texto.lower()) in _ya_anotado():
+        flash(f"{repuesto.nombre if repuesto else texto}: ya estaba anotado. Si hacen falta más, avisale a Iván.", "info")
+    else:
+        nota = request.form.get("nota", "").strip()[:300] or None
+        db.session.add(AComprar(repuesto=repuesto, texto=texto, nota=nota, cantidad=cantidad,
+                                anotado_por=current_user.nombre))
+        db.session.commit()
+        flash(f"Anotado para comprar: {repuesto.nombre if repuesto else texto}.", "ok")
+    if request.form.get("ot", type=int):
+        return redirect(url_for(".ot", id=request.form.get("ot", type=int)) + "#repuestos")
+    if request.form.get("q"):
+        return redirect(url_for(".stock", q=request.form["q"]))
+    return redirect(url_for(".comprar"))
 
 
 # En qué se busca: nada de proveedores, códigos de proveedor ni notas internas
@@ -120,8 +202,8 @@ def stock():
                 condiciones.append(Repuesto.id == int(palabra))
             consulta = consulta.filter(or_(*condiciones))
         cuantos = consulta.count()
-        encontrados = consulta.order_by(Repuesto.nombre).limit(TOPE_STOCK).all()
-    return render_template("movil/stock.html", q=q, repuestos=encontrados, cuantos=cuantos)
+        encontrados = consulta.order_by(Repuesto.nombre).limit(TOPE).all()
+    return render_template("movil/stock.html", q=q, repuestos=encontrados, cuantos=cuantos, anotados=_ya_anotado())
 
 
 @bp.route("/turnos")

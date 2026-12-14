@@ -13,7 +13,8 @@ from flask_login import current_user
 PERMITIDO_MEC = {
     "static", "service_worker", "auth.login", "auth.logout",
     # la vista del celular, que no muestra plata en ningún lado
-    "movil.inicio", "movil.ot", "movil.repuesto_agregar", "movil.vehiculo", "movil.stock", "movil.turnos",
+    "movil.inicio", "movil.ot", "movil.repuesto_agregar", "movil.stock", "movil.turnos",
+    "movil.vehiculos", "movil.vehiculo", "movil.clientes", "movil.cliente", "movil.comprar", "movil.comprar_nuevo",
     # lo que carga en una OT (borrar y corregir queda para Iván y Lucio)
     "ot.tarea_agregar", "ot.horas_agregar", "ot.foto_subir", "ot.foto_editar",
 }

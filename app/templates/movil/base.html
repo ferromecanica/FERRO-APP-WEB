@@ -28,9 +28,11 @@
   {% if current_user.es_mec %}
   {% set ep = request.endpoint %}
   <nav class="movil-nav">
-    <a href="{{ url_for('movil.inicio') }}" class="{{ 'active' if ep in ('movil.inicio', 'movil.ot', 'movil.vehiculo') }}"><i class="fa-solid fa-warehouse"></i> Taller</a>
+    <a href="{{ url_for('movil.inicio') }}" class="{{ 'active' if ep in ('movil.inicio', 'movil.ot') }}"><i class="fa-solid fa-warehouse"></i> Taller</a>
     <a href="{{ url_for('movil.turnos') }}" class="{{ 'active' if ep == 'movil.turnos' }}"><i class="fa-regular fa-calendar-check"></i> Turnos</a>
+    <a href="{{ url_for('movil.vehiculos') }}" class="{{ 'active' if ep in ('movil.vehiculos', 'movil.vehiculo', 'movil.clientes', 'movil.cliente') }}"><i class="fa-solid fa-car-side"></i> Vehículos</a>
     <a href="{{ url_for('movil.stock') }}" class="{{ 'active' if ep == 'movil.stock' }}"><i class="fa-solid fa-boxes-stacked"></i> Stock</a>
+    <a href="{{ url_for('movil.comprar') }}" class="{{ 'active' if ep == 'movil.comprar' }}"><i class="fa-regular fa-rectangle-list"></i> A comprar</a>
   </nav>
   {% endif %}
 <script src="{{ url_for('static', filename='js/escaner.js') }}"></script>

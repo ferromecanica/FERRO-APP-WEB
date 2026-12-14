@@ -1,5 +1,6 @@
 {% extends "movil/base.html" %}
 {% from "partials/macros.html" import estado %}
+{% from "movil/_reponer.html" import reponer %}
 {% block title %}{{ ot.vehiculo.patente }}{% endblock %}
 {% block atras %}<a class="movil-link" href="{{ url_for('movil.inicio') }}" title="Volver"><i class="fa-solid fa-chevron-left"></i></a>{% endblock %}
 {% block completa %}<a class="movil-link" href="{{ url_for('ot.detalle', id=ot.id) }}" title="Ver en versión completa"><i class="fa-solid fa-desktop"></i></a>{% endblock %}
@@ -47,7 +48,9 @@
 {% if current_user.es_mec %}
 <section class="movil-seccion" id="repuestos">
   <h2><i class="fa-solid fa-box-open"></i> Repuestos usados</h2>
-  {% for c in ot.consumos %}<div class="movil-item"><strong>{{ c.cantidad | numero(2) | replace(',00', '') }} ×</strong> {{ c.descripcion }}</div>
+  {% for c in ot.consumos %}{% set que = c.descripcion if c.repuesto_id == 99 else c.repuesto_id %}
+  <div class="movil-item con-accion"><span><strong>{{ c.cantidad | numero(2) | replace(',00', '') }} ×</strong> {{ c.descripcion }}</span>
+    {{ reponer(que, c.cantidad, anotados, nota='Se usó en la OT ' ~ ot.id, ot=ot.id) }}</div>
   {% else %}<div class="muted small">Sin repuestos cargados.</div>{% endfor %}
   {% if abierta %}
   <form method="post" action="{{ url_for('movil.repuesto_agregar', id=ot.id) }}" class="movil-form">
