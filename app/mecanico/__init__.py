@@ -4,7 +4,6 @@ Mismo aspecto que la versión completa —el mismo menú, las mismas tablas—, 
 con pantallas propias: acá no puede aparecer ningún costo, precio ni total, ni
 el teléfono, la dirección, el CUIT o las notas de un cliente. Ver permisos.py.
 """
-from urllib.parse import parse_qsl, urlencode
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -79,7 +78,7 @@ def inicio():
 def ot(id):
     orden = db.get_or_404(OrdenTrabajo, id)
     return render_template("mecanico/ot.html", ot=orden, estados=[e for e in ESTADOS_OT if e != "Finalizada"],
-                           repuestos=para_elegir() if orden.abierta else [], anotados=_ya_anotado())
+                           repuestos=para_elegir() if orden.abierta else [])
 
 
 @bp.route("/ot/<int:id>/repuestos", methods=["POST"])
@@ -190,7 +189,6 @@ CAMPOS_STOCK = [
     Repuesto.nombre, Repuesto.marca, Repuesto.nro_parte, Repuesto.codigo_barras,
     Repuesto.comp_marca, Repuesto.comp_modelo, Repuesto.comp_motor, Repuesto.estanteria, Repuesto.estante,
 ]
-FILTROS_STOCK = ("q", "categoria", "subcategoria", "filtro", "orden", "dir")
 
 
 def _coincide_repuesto(palabra):
@@ -227,13 +225,16 @@ def stock():
         consulta = consulta.filter(Repuesto.stock_actual > 0)
     elif filtro == "bajo":
         consulta = consulta.filter(Repuesto.stock_actual <= func.coalesce(Repuesto.stock_minimo, 0))
+    # Los mismos filtros por columna que el stock completo, solo en las columnas que ve
+    por_columna = {col: request.args[f"f_{col}"].strip() for col, _, _, _ in COLUMNAS_STOCK
+                   if request.args.get(f"f_{col}", "").strip()}
+    consulta = _stock._filtrar_por_columna(consulta, por_columna)
     orden, direccion = _orden_pedido({c[0] for c in COLUMNAS_STOCK}, "material")
-    pedido = dict(q=q, categoria=categoria_id, subcategoria=subcategoria_id, filtro=filtro, orden=orden, dir=direccion)
     repuestos = _stock._ordenar(consulta, orden, direccion).options(selectinload(Repuesto.otras_marcas)).all()
     return render_template(
         _plantilla("_tabla_stock", "stock"), repuestos=repuestos, q=q, arbol=_stock._arbol_categorias(),
         categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro, columnas=COLUMNAS_STOCK,
-        orden=orden, direccion=direccion, anotados=_ya_anotado(), como_quedo=urlencode({k: v for k, v in pedido.items() if v}))
+        por_columna=por_columna, orden=orden, direccion=direccion)
 
 
 # ──────────────────────────────── A comprar ─────────────────────────────────
@@ -254,7 +255,7 @@ def comprar():
 
 @bp.route("/comprar", methods=["POST"])
 def comprar_nuevo():
-    """Anota en la libreta. Se llama desde la propia lista, desde el stock o desde una OT."""
+    """Anota en la libreta, desde la propia lista."""
     repuesto, texto = _stock._lo_que_se_anoto(request.form.get("que"))
     texto = texto[:200] if texto else None
     cantidad = numero_ar(request.form.get("cantidad") or "1")
@@ -270,9 +271,4 @@ def comprar_nuevo():
                                 anotado_por=current_user.nombre))
         db.session.commit()
         flash(f"Anotado para comprar: {repuesto.nombre if repuesto else texto}.", "ok")
-    if request.form.get("ot", type=int):
-        return redirect(url_for(".ot", id=request.form.get("ot", type=int)) + "#repuestos")
-    if "stock" in request.form:  # vuelve al listado como estaba, con su búsqueda
-        pedido = {k: v for k, v in parse_qsl(request.form["stock"]) if k in FILTROS_STOCK}
-        return redirect(url_for(".stock", **pedido))
     return redirect(url_for(".comprar"))

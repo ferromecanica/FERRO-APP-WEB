@@ -136,14 +136,22 @@ assert 'Dueño de Prueba' in B(mec.get('/mecanico/clientes?q=dueno')) and 'Dueñ
 for secreto in ['5557788', 'Oculta', 'NOTAINTERNA', '11111111']:
     assert 'Dueño de Prueba' not in B(mec.get(f'/mecanico/clientes?q={secreto}')), secreto
 
-# ── A comprar: anota desde la OT, desde el stock o a mano; no se repite ni se tilda ──
+# ── Stock: la misma tabla configurable, y los filtros por columna solo en lo que ve ──
+b = limpia(f'/mecanico/stock?q={sufijo}')
+assert 'tabla-config' in b and 'Filtrar por columna' in b and 'name="f_costo"' not in b and 'name="f_proveedor"' not in b
+assert 'Reponer' not in b and 'Reponer' not in limpia(f'/mecanico/ot/{oid}')
+assert f'Filtro prueba {sufijo}' in limpia(f'/mecanico/stock?q={sufijo}&f_marca=mahl')
+assert f'Filtro prueba {sufijo}' not in B(mec.get(f'/mecanico/stock?q={sufijo}&f_marca=bosch'))
+# lo que no ve no se puede usar para adivinar: el filtro se ignora y salen los dos repuestos de prueba
+for f in ['f_proveedor=NOEXISTE', 'f_costo=>999999999', 'f_venta=<0']:
+    b = limpia(f'/mecanico/stock?q={sufijo}&{f}')
+    assert f'Filtro prueba {sufijo}' in b and f'Junta prueba {sufijo}' in b, f
+
+# ── A comprar: anota a mano o del stock; no se repite ni se tilda ──
 C = lambda **d: mec.post('/mecanico/comprar', data=d)
-b = limpia(f'/mecanico/ot/{oid}')
-assert 'Reponer' in b and 'name="cantidad" value="2,00"' in b   # con coma: '1.375' se leería 1375
-assert C(que=str(rid), cantidad='2.0', nota=f'Se usó en la OT {oid}', ot=str(oid)).location.endswith(f'/mecanico/ot/{oid}#repuestos')
-assert 'Ya anotado' in limpia(f'/mecanico/ot/{oid}') and 'Ya anotado' in limpia(f'/mecanico/stock?q={sufijo}+mahle')
+assert C(que=str(rid), cantidad='2', nota=f'Se usó en la OT {oid}').location.endswith('/mecanico/comprar')
 C(que=f'{rid} · repetido'); C(que='Trapos'); C(que='trapos'); C(que='  '); C(que='Guantes', cantidad='-1')
-assert '/mecanico/stock?q=mahle&orden=stock' == C(que=str(sid), stock='q=mahle&orden=stock&malo=1').location
+C(que=str(sid))
 with app.app_context():
     suyos = AComprar.query.filter_by(anotado_por='Bruno Prueba').order_by(AComprar.id).all()
     assert [(a.repuesto_id, a.texto, a.cantidad) for a in suyos] == [(rid, None, 2), (None, 'Trapos', 1), (sid, None, 1)]

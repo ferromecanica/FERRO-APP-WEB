@@ -55,19 +55,12 @@
       {{ encabezado('fa-box-open', 'Repuestos e insumos', (ot.consumos | length) ~ ' ítems') }}
       {% if ot.consumos %}
       <div class="table-wrap"><table class="lista-movil">
-        <thead><tr><th>Artículo</th><th class="num">Cant.</th><th></th></tr></thead>
+        <thead><tr><th>Artículo</th><th class="num">Cant.</th></tr></thead>
         <tbody>
         {% for c in ot.consumos %}{% set es_varios = c.repuesto_id == 99 %}
           <tr>
             <td class="destacado">{{ c.descripcion }}{% if not es_varios %}<div class="muted small">#{{ c.repuesto_id }} · stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ c.cantidad | numero(2) | replace(',00', '') }}</td>
-            {# Anotar lo que se usó en "A comprar" sin salir de la OT #}
-            <td class="num">{% if (c.descripcion | lower if es_varios else c.repuesto_id) in anotados %}<span class="ya-anotado"><i class="fa-solid fa-check"></i> Ya anotado</span>
-            {%- else %}<form method="post" action="{{ url_for('mecanico.comprar_nuevo') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ot" value="{{ ot.id }}">
-              <input type="hidden" name="que" value="{{ c.descripcion if es_varios else c.repuesto_id }}">
-              <input type="hidden" name="cantidad" value="{{ c.cantidad | numero(2) }}"><input type="hidden" name="nota" value="Se usó en la OT {{ ot.id }}">
-              <button class="btn btn-sm" title="Anotarlo en A comprar"><i class="fa-solid fa-cart-plus"></i> Reponer</button></form>{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>

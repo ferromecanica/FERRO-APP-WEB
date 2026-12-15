@@ -604,7 +604,6 @@ body.movil { background: var(--bg); font-size: 16px; }
 .movil-datos dt { color: var(--muted); }
 .movil-datos dd { margin: 0; text-align: right; word-break: break-word; }
 /* Pantallas del mecánico (app/mecanico): el resto es igual a la versión completa */
-.ya-anotado { color: var(--ok); font-size: .82rem; font-weight: 600; white-space: nowrap; }
 .se-le-hizo { margin-top: 4px; font-size: .88rem; font-weight: 400; }
 .step.fijo { cursor: default; }
 .step.fijo:not(.active):hover { color: inherit; }

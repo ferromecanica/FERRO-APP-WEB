@@ -3,10 +3,14 @@
 {% block content %}
 <div class="page-head"><div><div class="eyebrow">Gestión</div><h1>Stock</h1></div></div>
 <form class="barra-filtros" id="filtros-stock" hx-get="{{ url_for('mecanico.stock') }}" hx-target="#tabla-stock" hx-push-url="true"
-      hx-trigger="input delay:300ms, change from:select, search, ordenar">
+      {# Un solo "input" para todos los casilleros: con dos reglas para el mismo
+         evento htmx se queda con la primera y la otra no dispara nunca. Y sin
+         "changed", que se fija en el valor del formulario —que no tiene— y así
+         no dispara nunca; el delay ya evita pedir una vez por tecla. #}
+      hx-trigger="input delay:300ms, change from:select, search, ordenar, limpiar">
   <input type="hidden" name="orden" value="{{ orden }}"><input type="hidden" name="dir" value="{{ direccion }}">
   <div class="search"><i class="fa-solid fa-magnifying-glass"></i>
-    <input type="search" name="q" value="{{ q }}" placeholder="Nombre, auto, nº de parte, categoría…" autocomplete="off" data-escaner></div>
+    <input type="search" name="q" value="{{ q }}" placeholder="Buscá por nombre, auto, nº de parte, categoría…" autocomplete="off" data-escaner></div>
   <select name="categoria" id="filtro-categoria" data-valor="{{ categoria_id or '' }}"></select>
   <select name="subcategoria" id="filtro-subcategoria" data-valor="{{ subcategoria_id or '' }}"></select>
   <select name="filtro">
@@ -15,12 +19,43 @@
     <option value="sin_stock" {{ 'selected' if filtro == 'sin_stock' }}>Sin stock</option>
     <option value="bajo" {{ 'selected' if filtro == 'bajo' }}>Para reponer (bajo mínimo)</option>
   </select>
+  <div class="selector-columnas" data-columnas-para="stock-mec">
+    <button type="button" class="btn"><i class="fa-solid fa-table-columns"></i> Columnas</button>
+    <div class="menu-columnas" hidden></div>
+  </div>
+  <button type="button" class="btn" id="abrir-filtros"><i class="fa-solid fa-filter"></i> Filtrar por columna
+    {% if por_columna %}<span class="badge badge-accent">{{ por_columna | length }}</span>{% endif %}</button>
+
+  {# Un casillero por columna. Vive acá afuera de la tabla: htmx recambia solo
+     la tabla, así que lo que se está escribiendo no se pierde ni pierde el foco. #}
+  <div class="filtros-columna" id="filtros-columna" {{ 'hidden' if not por_columna }}>
+    {% for col, texto, izq, numerica in columnas %}
+    <label><span>{{ texto }}</span>
+      <input name="f_{{ col }}" value="{{ por_columna.get(col, '') }}" autocomplete="off"
+             placeholder="{{ '> 10' if numerica else 'contiene…' }}"></label>
+    {% endfor %}
+    <div class="filtros-pie">
+      <button type="button" class="btn btn-sm" id="limpiar-filtros"><i class="fa-solid fa-eraser"></i> Limpiar</button>
+      <span class="muted small">En los números podés escribir <strong>&gt; 10</strong>, <strong>&lt;= 3</strong> o un valor exacto.</span>
+    </div>
+  </div>
 </form>
-{# Un solo formulario para todos los "Reponer" de la tabla: cada botón manda su repuesto #}
-<form method="post" action="{{ url_for('mecanico.comprar_nuevo') }}" id="reponer"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
 <div class="card" id="tabla-stock">{% include "mecanico/_tabla_stock.html" %}</div>
 <script src="{{ url_for('static', filename='js/categorias.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tabla-config.js') }}"></script>
 <script src="{{ url_for('static', filename='js/ordenar.js') }}"></script>
+<script>
+  /* El panel de filtros por columna: se abre, se cierra y se limpia */
+  var panel = document.getElementById('filtros-columna');
+  document.getElementById('abrir-filtros').addEventListener('click', function () {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) panel.querySelector('input').focus();
+  });
+  document.getElementById('limpiar-filtros').addEventListener('click', function () {
+    panel.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    htmx.trigger(document.getElementById('filtros-stock'), 'limpiar');
+  });
+</script>
 <script>
 FerroCategorias({{ arbol | tojson }}, {
   categoria: 'filtro-categoria', subcategoria: 'filtro-subcategoria',
