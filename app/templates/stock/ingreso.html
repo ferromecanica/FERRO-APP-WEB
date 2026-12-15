@@ -63,16 +63,15 @@
           <th class="hide-sm">Efecto en el precio</th>{% if ing.editable %}<th></th>{% endif %}</tr></thead>
         <tbody>
         {% for i in ing.items %}
-          {% set cambia = ing.editable and i.costo_unitario and not i.repuesto.costo_manual and i.costo_unitario != i.repuesto.costo_lista %}
+          {% set cambia = ing.editable and i.costo_unitario and i.costo_unitario != i.repuesto.costo_lista %}
           <tr id="item-{{ i.id }}">
             <td><a href="{{ url_for('stock.ficha', id=i.repuesto_id) }}"><span class="muted">{{ i.repuesto_id }}</span> · {{ i.repuesto.nombre }}</a>
-              <div class="muted small">stock actual {{ i.repuesto.stock_actual | numero(2) | replace(',00', '') }}{% if i.repuesto.costo_manual %} · costo fijo{% endif %}</div></td>
+              <div class="muted small">stock actual {{ i.repuesto.stock_actual | numero(2) | replace(',00', '') }}</div></td>
             <td class="num">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
             <td class="num">{{ i.costo_unitario | pesos(2) }}</td>
             <td class="num"><strong>{{ i.subtotal | pesos(2) }}</strong></td>
             <td class="hide-sm small">
               {% if cambia %}<span style="color:var(--accent-ink)">costo {{ i.repuesto.precio_costo | pesos(2) }} → {{ i.costo_unitario | pesos(2) }}</span>
-              {% elif i.repuesto.costo_manual %}<span class="muted">no cambia (costo fijo)</span>
               {% else %}<span class="muted">sin cambios</span>{% endif %}
             </td>
             {% if ing.editable %}
@@ -119,7 +118,7 @@
         <div class="pie-ingreso">
           <div><a class="btn btn-sm" href="{{ url_for('stock.ficha', volver_ingreso=ing.id) }}"><i class="fa-solid fa-plus"></i> Repuesto nuevo</a></div>
           <p class="muted small">¿No está en el stock? Lo cargás y volvés acá con el repuesto elegido.</p>
-          <p class="muted small">Al confirmar el ingreso, el costo cargado pasa a ser el costo de lista del repuesto y se recalcula su precio de venta (salvo los marcados como "costo fijo").</p>
+          <p class="muted small">Al confirmar el ingreso, el costo cargado pasa a ser el costo de lista del repuesto y se recalcula su precio de venta.</p>
         </div>
       </div>
       {% endif %}

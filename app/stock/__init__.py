@@ -286,7 +286,6 @@ def ficha(id=None):
         antes = (repuesto.costo_lista, repuesto.descuento_oferta)
         costo = numero_ar(request.form.get("costo_lista"))
         repuesto.costo_lista = costo or 0
-        repuesto.costo_manual = bool(request.form.get("costo_manual"))
         repuesto.markup = numero_ar(request.form.get("markup")) or None
         descuento = numero_ar(request.form.get("descuento_oferta"))
         repuesto.descuento_oferta = (descuento / 100) if descuento else None
@@ -989,7 +988,7 @@ def ingreso_confirmar(id):
         flash("Cargá al menos un repuesto antes de confirmar.", "error")
     else:
         cambios = sum(1 for i in ing.items
-                      if i.costo_unitario and not i.repuesto.costo_manual and i.costo_unitario != i.repuesto.costo_lista
+                      if i.costo_unitario and i.costo_unitario != i.repuesto.costo_lista
                       and not lineas_del_proveedor(i.repuesto, ing.proveedor))
         de_otra_marca = confirmar_ingreso(ing)
         db.session.commit()

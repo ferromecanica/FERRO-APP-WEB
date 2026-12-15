@@ -230,7 +230,7 @@ def confirmar_ingreso(ingreso):
             de_otra_marca.append(item)
             if item.costo_unitario and len(lineas) == 1:  # con dos marcas del mismo proveedor no se sabe cuál fue
                 lineas[0].costo, lineas[0].fecha_costo = item.costo_unitario, ingreso.fecha or date.today()
-        elif item.costo_unitario and not item.repuesto.costo_manual:
+        elif item.costo_unitario:
             item.repuesto.costo_lista = item.costo_unitario
             recalcular_precio_venta(item.repuesto)
             marcar_precio(item.repuesto, f"compra {ingreso.proveedor}", ingreso.fecha)

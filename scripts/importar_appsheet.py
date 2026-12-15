@@ -96,7 +96,6 @@ def importar_repuestos(libro):
         rep.costo_lista = round(costo / (1 - descuento), 2) if descuento and descuento < 1 else costo
         rep.descuento_oferta = descuento
         rep.precio_costo = costo
-        rep.costo_manual = r["Costo_Manual"] is not None
         rep.markup = r["Markup"] or None
         rep.precio_venta = float(r["Precio_Venta"] or 0)  # tal cual AppSheet (no se recalcula)
         rep.comp_marca = texto(r["Comp_Auto_Marca"])

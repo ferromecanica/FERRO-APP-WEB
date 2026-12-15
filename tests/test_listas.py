@@ -162,11 +162,11 @@ with app.app_context():
 from datetime import date
 with app.app_context():
     nuevos = {}
-    for clave, parte, marca, marca_prov, fijo in [('igual', 'FE-1', 'BOSCH', 'BOSFI', False), ('cambia', 'FE-2', 'BOSCH', 'BOSFI', False),
-                                                  ('fijo', 'FE-3', 'BOSCH', 'BOSFI', True), ('otra_marca', 'OC266', 'MAHLE', None, False),
-                                                  ('sin_precio', 'FE-5', 'FRG', 'FRG', False), ('no_esta', 'FE-6', 'NAKATA', 'NAKTA', False)]:
+    for clave, parte, marca, marca_prov in [('igual', 'FE-1', 'BOSCH', 'BOSFI'), ('cambia', 'FE-2', 'BOSCH', 'BOSFI'),
+                                                  ('otra_marca', 'OC266', 'MAHLE', None),
+                                                  ('sin_precio', 'FE-5', 'FRG', 'FRG'), ('no_esta', 'FE-6', 'NAKATA', 'NAKTA')]:
         r = Repuesto(nombre=f'Fecha {clave}', nro_parte=parte, marca=marca, marca_proveedor=marca_prov,
-                     proveedor='Fechas', costo_lista=round(1000 * 0.5711, 2), costo_manual=fijo)
+                     proveedor='Fechas', costo_lista=round(1000 * 0.5711, 2))
         db.session.add(r); db.session.flush(); nuevos[clave] = r.id
     db.session.commit()
 fechas = ('"BOSFI","FE-1","R","d",1000.00,0.00,"","R1",""\n"BOSFI","FE-2","R","d",2000.00,0.00,"","R2",""\n'
@@ -175,16 +175,15 @@ fechas = ('"BOSFI","FE-1","R","d",1000.00,0.00,"","R1",""\n"BOSFI","FE-2","R","d
 post('/stock/listas', {'proveedor': 'Fechas', 'archivo': (io.BytesIO(fechas.encode()), 'lista.TXT')},
      content_type='multipart/form-data')
 b = post('/stock/listas/revisar', mapeo_rsf)
-assert '1 cambian' in b and '1 quedan igual' in b and '4 no se actualizan' in b.replace('\n', ' '), b[b.find('Qué cambiaría'):][:400]
-assert 'tiene costo fijo' in b and 'con la marca MAHFI' in b and 'en la lista está sin precio' in b and 'no está en la lista' in b
+assert '1 cambian' in b and '1 quedan igual' in b and '3 no se actualizan' in b.replace('\n', ' '), b[b.find('Qué cambiaría'):][:400]
+assert 'con la marca MAHFI' in b and 'en la lista está sin precio' in b and 'no está en la lista' in b
 b = post('/stock/listas/revisar', dict(mapeo_rsf, accion='aplicar'))
-assert 'Lista de Fechas: 1 cambiaron de precio y 1 siguen igual' in b and '4 no se actualizaron' in b, b[:3000]
+assert 'Lista de Fechas: 1 cambiaron de precio y 1 siguen igual' in b and '3 no se actualizaron' in b, b[:3000]
 assert 'Fecha otra_marca (en la lista el código está con la marca MAHFI' in b
 with app.app_context():
     R = lambda k: db.session.get(Repuesto, nuevos[k])
     assert (R('igual').precio_fecha, R('igual').precio_origen) == (date.today(), 'lista Fechas')
     assert R('cambia').precio_fecha == date.today() and R('cambia').costo_lista == round(2000 * 0.5711, 2)
-    assert R('fijo').costo_lista == round(1000 * 0.5711, 2) and R('fijo').precio_fecha is None, 'pisó un costo fijo'
     assert all(R(k).precio_fecha is None for k in ('otra_marca', 'sin_precio', 'no_esta'))
 assert 'Precio del ' + date.today().strftime('%d/%m/%Y') + ' · lista Fechas' in B(c.get(f"/stock/{nuevos['igual']}"))
 

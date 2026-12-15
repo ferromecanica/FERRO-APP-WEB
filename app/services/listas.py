@@ -330,9 +330,6 @@ def previsualizar(ruta, nombre, perfil):
         if costo is None:
             afuera.append({"repuesto": r, "motivo": _motivo(r, campo, sin_precio, otras_marcas)})
             continue
-        if r.costo_manual:
-            afuera.append({"repuesto": r, "motivo": "tiene costo fijo: la lista no lo toca"})
-            continue
         viejo = r.costo_lista or 0
         dato = {"repuesto": r, "costo_viejo": viejo, "costo_nuevo": costo,
                 "variacion": (costo - viejo) / viejo * 100 if viejo else None,

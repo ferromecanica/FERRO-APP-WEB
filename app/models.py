@@ -624,7 +624,6 @@ class Repuesto(TimestampMixin, db.Model):
     costo_lista = db.Column(db.Float, default=0, nullable=False)
     descuento_oferta = db.Column(db.Float)  # fracción: 0.05 = 5 %
     precio_costo = db.Column(db.Float, default=0, nullable=False)
-    costo_manual = db.Column(db.Boolean, default=False)  # True: la actualización de listas no pisa el costo
     # Cuándo se tocó el costo por última vez y de dónde salió ("lista RSF", "compra Goma 2000", "a mano").
     # La lista también la pone aunque el precio no cambie: quiere decir que se confirmó ese día.
     precio_fecha = db.Column(db.Date)

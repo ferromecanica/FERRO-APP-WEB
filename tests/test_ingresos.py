@@ -11,10 +11,10 @@ def check(cond, b, paso):
     if not cond: raise SystemExit(f'FALLA {paso}: {fl(b)}')
 def rep(i):
     with app.app_context(): r = db.session.get(Repuesto, i); db.session.expunge(r); return r
-# repuestos de prueba: uno normal y uno con costo fijo
+# repuestos de prueba
 post('/stock/markups', {'proveedor': 'RSF', 'marca_envase': '', 'markup': '1,4'})
 post('/stock/nuevo', {'nombre': 'Filtro A', 'proveedor': 'RSF', 'costo_lista': '1.000', 'stock_inicial': '2'})
-post('/stock/nuevo', {'nombre': 'Filtro B (costo fijo)', 'proveedor': 'RSF', 'costo_lista': '500', 'costo_manual': '1'})
+post('/stock/nuevo', {'nombre': 'Filtro B', 'proveedor': 'RSF', 'costo_lista': '500'})
 a, bb = 1002, 1003
 assert (rep(a).precio_venta, rep(bb).precio_venta) == (1400.0, 700.0)
 # cabecera
@@ -39,9 +39,10 @@ post(f'/stock/ingresos/items/{iid}/editar', {'cantidad': '5', 'costo_unitario': 
 with app.app_context(): x = db.session.get(IngresoStockItem, iid); assert (x.cantidad, x.costo_unitario) == (5, 650)
 b = B(c.get(f'/stock/ingresos/{ing_id}')); assert 'costo $ 1.000,00 → $ 1.200,00' in b.replace('costo ', 'costo ') or '1.200,00' in b
 # confirmar
-b = post(f'/stock/ingresos/{ing_id}/confirmar'); check('entraron 2 repuestos' in b and 'actualizó el costo de 1' in b, b, 'confirmar')
+b = post(f'/stock/ingresos/{ing_id}/confirmar'); check('entraron 2 repuestos' in b and 'actualizó el costo de 2' in b, b, 'confirmar')
 assert rep(a).stock_actual == 7 and rep(a).costo_lista == 1200 and rep(a).precio_venta == 1680.0, (rep(a).stock_actual, rep(a).precio_venta)
-assert rep(bb).stock_actual == 5 and rep(bb).costo_lista == 500 and rep(bb).precio_venta == 700.0, 'costo fijo no cambia'
+assert rep(bb).stock_actual == 5 and rep(bb).costo_lista == 650 and rep(bb).precio_venta == 910.0, (rep(bb).costo_lista, rep(bb).precio_venta)
+assert (rep(bb).precio_fecha.isoformat(), rep(bb).precio_origen) == ('2026-09-19', 'compra RSF')
 with app.app_context():
     movs = MovimientoStock.query.filter_by(ingreso_id=ing_id).all()
     assert len(movs) == 2 and all(m.tipo == 'Ingreso' for m in movs) and '0010-00108189' in movs[0].detalle
