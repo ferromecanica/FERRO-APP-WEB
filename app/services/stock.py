@@ -233,6 +233,7 @@ def confirmar_ingreso(ingreso):
         elif item.costo_unitario and not item.repuesto.costo_manual:
             item.repuesto.costo_lista = item.costo_unitario
             recalcular_precio_venta(item.repuesto)
+            marcar_precio(item.repuesto, f"compra {ingreso.proveedor}", ingreso.fecha)
     ingreso.estado = "Confirmado"
     return de_otra_marca
 
@@ -319,6 +320,12 @@ def markup_para(repuesto):
     return regla_markup(repuesto)[0]
 
 
+def marcar_precio(repuesto, origen, fecha=None):
+    """Anota cuándo y de dónde salió el costo, para tener de referencia en la ficha."""
+    repuesto.precio_fecha = fecha or date.today()
+    repuesto.precio_origen = (origen or "")[:60] or None
+
+
 def recalcular_precio_venta(repuesto):
     """Costo final = costo de lista × (1 − descuento); venta = costo final × markup (como en AppSheet)."""
     costo = (repuesto.costo_lista or 0) * (1 - (repuesto.descuento_oferta or 0))
@@ -345,6 +352,7 @@ def hacer_principal(repuesto, linea):
         setattr(linea, campo, actual)
     linea.costo, linea.fecha_costo = costo_viejo, None
     repuesto.costo_lista, repuesto.descuento_oferta = costo_nuevo, None
+    marcar_precio(repuesto, f"cambio a {repuesto.marca or 'otra marca'}")
     if regla_markup(repuesto)[1] == "sin regla de markup":
         repuesto.markup = markup_anterior
     return recalcular_precio_venta(repuesto)

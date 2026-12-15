@@ -56,7 +56,7 @@ assert '1 filas del archivo que no tenemos' in b
 
 # aplicar
 b = post('/stock/listas/revisar', dict(mapeo, accion='aplicar'))
-assert f'{len(datos)} precios actualizados de RSF' in b
+assert f'Lista de RSF: {len(datos)} cambiaron de precio' in b, b[:2000]
 with app.app_context():
     for rid, _, _, viejo in datos:
         r = db.session.get(Repuesto, rid)
@@ -73,6 +73,8 @@ b = post('/stock/listas', {'proveedor': 'RSF', 'archivo': (io.BytesIO(archivo.en
          content_type='multipart/form-data')
 assert re.search(r'<option value="ARTICULO" selected', b), 'no recordó el mapeo'
 assert 'quedan igual' in b and '0 cambian' in b.replace('\n', ' ')
+assert 'Anotar la fecha de hoy' in b, 'sin cambios igual tiene que dejar anotar la fecha'
+post('/stock/listas/cancelar')
 
 
 # envase: el precio del archivo es por bidón y el de 16 rinde 4
@@ -88,7 +90,7 @@ assert '1 cambian' in b
 b = post('/stock/listas/revisar', {'col_codigo': 'Codigo', 'col_precio': 'Pcio. Final', 'col_envase': 'Env.',
                                    'campo_codigo': 'nro_parte', 'factor': '0,88', 'equivalencias': '16=4',
                                    'accion': 'aplicar'})
-assert '1 precios actualizados de Shell' in b
+assert 'Lista de Shell: 1 cambiaron de precio' in b
 with app.app_context():
     assert db.session.get(Repuesto, rid).costo_lista == round(64000 / 4 * 0.88, 2)
 
@@ -120,7 +122,7 @@ b = post('/stock/listas', {'proveedor': 'Gatti', 'archivo': (io.BytesIO(sin_titu
 assert 'Columna 5' in b and 'RUBRO' in b, 'no tomó las columnas genéricas'
 b = post('/stock/listas/revisar', {'col_codigo': 'Columna 2', 'col_marca': 'Columna 1', 'col_precio': 'Columna 5',
                                    'campo_codigo': 'nro_parte', 'factor': '0,5711', 'accion': 'aplicar'})
-assert '1 precios actualizados' in b
+assert '1 cambiaron de precio' in b
 with app.app_context():
     assert db.session.get(Repuesto, rid).costo_lista == round(1234.50 * 0.5711, 2)
 
@@ -148,11 +150,56 @@ post('/stock/listas', {'proveedor': 'Maugeri', 'archivo': (io.BytesIO(kit26.enco
 mapeo_rsf = {'col_codigo': 'Columna 2', 'col_marca': 'Columna 1', 'col_precio': 'Columna 5',
              'campo_codigo': 'nro_parte', 'factor': '0,5711'}
 b = post('/stock/listas/revisar', dict(mapeo_rsf, accion='aplicar'))
-assert '3 precios actualizados' in b, b[b.find('Qué cambiaría'):][:300]
+assert '3 cambiaron de precio' in b, b[b.find('Qué cambiaría'):][:300]
 with app.app_context():
     assert db.session.get(Repuesto, ids['MAHFI']).costo_lista == round(101502.12 * 0.5711, 2), 'tomó otra marca'
     assert db.session.get(Repuesto, ids['BOSFI']).costo_lista == round(158880.98 * 0.5711, 2)
     # el que no tiene marca cargada sí se lleva la fila de cualquier marca
     assert db.session.get(Repuesto, ids['sin']).costo_lista == round(10000.00 * 0.5711, 2)
+
+
+# ── Fecha del precio y los que la lista deja afuera, cada uno con su motivo ──
+from datetime import date
+with app.app_context():
+    nuevos = {}
+    for clave, parte, marca, marca_prov, fijo in [('igual', 'FE-1', 'BOSCH', 'BOSFI', False), ('cambia', 'FE-2', 'BOSCH', 'BOSFI', False),
+                                                  ('fijo', 'FE-3', 'BOSCH', 'BOSFI', True), ('otra_marca', 'OC266', 'MAHLE', None, False),
+                                                  ('sin_precio', 'FE-5', 'FRG', 'FRG', False), ('no_esta', 'FE-6', 'NAKATA', 'NAKTA', False)]:
+        r = Repuesto(nombre=f'Fecha {clave}', nro_parte=parte, marca=marca, marca_proveedor=marca_prov,
+                     proveedor='Fechas', costo_lista=round(1000 * 0.5711, 2), costo_manual=fijo)
+        db.session.add(r); db.session.flush(); nuevos[clave] = r.id
+    db.session.commit()
+fechas = ('"BOSFI","FE-1","R","d",1000.00,0.00,"","R1",""\n"BOSFI","FE-2","R","d",2000.00,0.00,"","R2",""\n'
+          '"BOSFI","FE-3","R","d",3000.00,0.00,"","R3",""\n"MAHFI","OC266","R","d",500.00,0.00,"","R4",""\n'
+          '"FRG","FE-5","R","d",0.00,0.00,"","R5",""\n')
+post('/stock/listas', {'proveedor': 'Fechas', 'archivo': (io.BytesIO(fechas.encode()), 'lista.TXT')},
+     content_type='multipart/form-data')
+b = post('/stock/listas/revisar', mapeo_rsf)
+assert '1 cambian' in b and '1 quedan igual' in b and '4 no se actualizan' in b.replace('\n', ' '), b[b.find('Qué cambiaría'):][:400]
+assert 'tiene costo fijo' in b and 'con la marca MAHFI' in b and 'en la lista está sin precio' in b and 'no está en la lista' in b
+b = post('/stock/listas/revisar', dict(mapeo_rsf, accion='aplicar'))
+assert 'Lista de Fechas: 1 cambiaron de precio y 1 siguen igual' in b and '4 no se actualizaron' in b, b[:3000]
+assert 'Fecha otra_marca (en la lista el código está con la marca MAHFI' in b
+with app.app_context():
+    R = lambda k: db.session.get(Repuesto, nuevos[k])
+    assert (R('igual').precio_fecha, R('igual').precio_origen) == (date.today(), 'lista Fechas')
+    assert R('cambia').precio_fecha == date.today() and R('cambia').costo_lista == round(2000 * 0.5711, 2)
+    assert R('fijo').costo_lista == round(1000 * 0.5711, 2) and R('fijo').precio_fecha is None, 'pisó un costo fijo'
+    assert all(R(k).precio_fecha is None for k in ('otra_marca', 'sin_precio', 'no_esta'))
+assert 'Precio del ' + date.today().strftime('%d/%m/%Y') + ' · lista Fechas' in B(c.get(f"/stock/{nuevos['igual']}"))
+
+# cambiarlo a mano también deja la fecha; guardar sin tocar el costo no
+with app.app_context():
+    r = db.session.get(Repuesto, nuevos['no_esta'])
+    form = {k: getattr(r, k) or '' for k in ('nombre', 'marca', 'nro_parte', 'proveedor', 'marca_proveedor')}
+form.update(costo_lista='571,10', proveedor='')  # sin proveedor: no hace falta darlo de alta
+post(f"/stock/{nuevos['no_esta']}", form)
+with app.app_context():
+    assert db.session.get(Repuesto, nuevos['no_esta']).precio_fecha is None, 'guardó sin cambiar el costo y puso fecha'
+form.update(costo_lista='900')
+post(f"/stock/{nuevos['no_esta']}", form)
+with app.app_context():
+    r = db.session.get(Repuesto, nuevos['no_esta'])
+    assert (r.costo_lista, r.precio_fecha, r.precio_origen) == (900, date.today(), 'a mano'), (r.costo_lista, r.precio_fecha)
 
 print('TODO OK')

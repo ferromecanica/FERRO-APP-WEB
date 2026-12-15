@@ -17,7 +17,7 @@ import re
 from ..extensions import db
 from ..models import Repuesto
 from ..validaciones import numero_ar
-from .stock import recalcular_precio_venta
+from .stock import marcar_precio, recalcular_precio_venta
 
 CAMPOS_CODIGO = {
     "nro_parte": "Nº de parte",
@@ -265,11 +265,11 @@ def _costo(fila, i_precio, i_envase, factor, equivalentes):
 
 
 def previsualizar(ruta, nombre, perfil):
-    """Qué pasaría si se aplicara la lista: (cambios, sin_cambio, no_encontrados, sobrantes).
+    """Qué pasaría si se aplicara la lista: (cambios, sin_cambio, afuera, sobrantes).
 
     - cambios: repuestos del proveedor cuyo costo cambia (con el costo y la venta nuevos)
-    - sin_cambio: los que quedan igual
-    - no_encontrados: repuestos del proveedor que no están en el archivo
+    - sin_cambio: los que están en la lista al mismo precio que ya tienen
+    - afuera: los del proveedor que la lista no toca, cada uno con el motivo
     - sobrantes: filas del archivo que no corresponden a ningún repuesto nuestro
     """
     columnas, filas = abrir(ruta, nombre, perfil.get("proveedor"))
@@ -297,6 +297,9 @@ def previsualizar(ruta, nombre, perfil):
             sin_marca.setdefault(codigo, []).append(r)
 
     costos, sobrantes, leidas, con_precio = {}, 0, 0, 0
+    # Para explicar por qué no se encontró: nuestro código está pero con otra marca, o sin precio
+    nuestros_codigos = {codigo for codigo, _ in por_par}
+    otras_marcas, sin_precio = {}, set()
     for fila in filas:
         leidas += 1
         codigo = _normalizar(fila[i_codigo]) if i_codigo < len(fila) else ""
@@ -310,19 +313,25 @@ def previsualizar(ruta, nombre, perfil):
             nuestros = sin_marca.get(codigo, [])
         if not nuestros:
             sobrantes += 1
+            if i_marca is not None and codigo in nuestros_codigos and i_marca < len(fila):
+                otras_marcas.setdefault(codigo, set()).add(str(fila[i_marca]).strip())
             continue
         costo = _costo(fila, i_precio, i_envase, factor, equivalentes)
         if costo is None:
+            sin_precio.update(r.id for r in nuestros)
             continue
         con_precio += 1
         for r in nuestros:
             costos.setdefault(r.id, costo)
 
-    cambios, sin_cambio, no_encontrados = [], [], []
+    cambios, sin_cambio, afuera = [], [], []
     for r in repuestos:
         costo = costos.get(r.id)
         if costo is None:
-            no_encontrados.append(r)
+            afuera.append({"repuesto": r, "motivo": _motivo(r, campo, sin_precio, otras_marcas)})
+            continue
+        if r.costo_manual:
+            afuera.append({"repuesto": r, "motivo": "tiene costo fijo: la lista no lo toca"})
             continue
         viejo = r.costo_lista or 0
         dato = {"repuesto": r, "costo_viejo": viejo, "costo_nuevo": costo,
@@ -331,9 +340,23 @@ def previsualizar(ruta, nombre, perfil):
         (sin_cambio if abs(costo - viejo) < 0.01 else cambios).append(dato)
 
     cambios.sort(key=lambda d: abs(d["variacion"] if d["variacion"] is not None else 999), reverse=True)
-    return {"cambios": cambios, "sin_cambio": sin_cambio, "no_encontrados": no_encontrados,
+    return {"cambios": cambios, "sin_cambio": sin_cambio, "afuera": afuera,
             "sobrantes": sobrantes, "filas": leidas, "con_precio": con_precio,
             "columnas": columnas}
+
+
+def _motivo(repuesto, campo, sin_precio, otras_marcas):
+    """Por qué un repuesto del proveedor no se actualiza con esta lista."""
+    codigo = _normalizar(getattr(repuesto, campo, None))
+    if not codigo:
+        return f"no tiene {CAMPOS_CODIGO.get(campo, campo).lower()} cargado"
+    if repuesto.id in sin_precio:
+        return "en la lista está sin precio"
+    if codigo in otras_marcas:
+        marcas = ", ".join(sorted(otras_marcas[codigo])[:4])
+        return (f"en la lista el código está con la marca {marcas}: "
+                "si es ese, ponelo en «Marca proveedor» del repuesto")
+    return "no está en la lista con ese código"
 
 
 SALTO_SOSPECHOSO = 50  # % de variación a partir del cual conviene mirar el renglón
@@ -370,9 +393,9 @@ def revisar(perfil_guardado, resultado, proveedor):
     if saltos:
         avisos.append(f"{len(saltos)} repuestos cambian más de {SALTO_SOSPECHOSO} %: están primeros en la lista "
                       "de abajo, mirálos antes de aplicar.")
-    if resultado["no_encontrados"]:
-        avisos.append(f"{len(resultado['no_encontrados'])} repuestos de {proveedor} no están en el archivo: "
-                      "esos quedan con el precio que tienen hoy.")
+    if resultado["afuera"]:
+        avisos.append(f"{len(resultado['afuera'])} repuestos de {proveedor} no se actualizan con esta lista "
+                      "y quedan con el precio que tienen hoy: el motivo de cada uno está abajo de todo.")
     return problemas, avisos
 
 
@@ -384,10 +407,15 @@ def _venta_con(repuesto, costo):
     return round(costo_final * markup_para(repuesto), 2)
 
 
-def aplicar(cambios):
-    """Guarda los costos nuevos y recalcula los precios de venta. No hace commit."""
-    for dato in cambios:
+def aplicar(resultado, proveedor):
+    """Guarda los costos nuevos y recalcula los precios de venta. No hace commit.
+
+    A los que quedan igual también les pone la fecha: la lista confirmó su precio.
+    """
+    for dato in resultado["cambios"]:
         dato["repuesto"].costo_lista = dato["costo_nuevo"]
         recalcular_precio_venta(dato["repuesto"])
+    for dato in resultado["cambios"] + resultado["sin_cambio"]:
+        marcar_precio(dato["repuesto"], f"lista {proveedor}")
     db.session.flush()
-    return len(cambios)
+    return len(resultado["cambios"])

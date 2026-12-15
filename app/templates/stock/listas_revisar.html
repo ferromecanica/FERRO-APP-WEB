@@ -71,11 +71,11 @@
   </table></div>
   </details>
 
-  {% if cambios or sin_cambio or no_encontrados %}
+  {% if cambios or sin_cambio or afuera %}
   <div class="card-head seccion" style="border-top:1px solid var(--border)">
     <h2><i class="fa-solid fa-scale-balanced"></i> Qué cambiaría</h2>
     <span class="muted small">{{ cambios | length }} cambian · {{ sin_cambio | length }} quedan igual ·
-      {{ no_encontrados | length }} sin precio en el archivo · {{ sobrantes }} filas del archivo que no tenemos</span>
+      {{ afuera | length }} no se actualizan · {{ sobrantes }} filas del archivo que no tenemos</span>
   </div>
   {% if cambios %}
   <div class="table-wrap" style="max-height:460px;overflow:auto">
@@ -95,28 +95,33 @@
       </tbody>
     </table>
   </div>
+  {% elif sin_cambio %}
+  <div class="card-body">{{ vacio('fa-equals', 'Los ' ~ (sin_cambio | length) ~ ' repuestos de ' ~ subida.proveedor ~ ' que están en la lista ya tienen este precio. Si la aplicás, solo les queda la fecha de hoy.') }}</div>
+  {% else %}
+  <div class="card-body">{{ vacio('fa-equals', 'Con este mapeo no se encuentra ningún repuesto. Revisá las columnas de arriba.') }}</div>
+  {% endif %}
+
+  {% if cambios or sin_cambio %}
   <div class="card-body" style="border-top:1px solid var(--border)">
     {% if problemas %}
     <p class="muted small" style="margin:0"><i class="fa-solid fa-lock"></i>
       Para poder aplicar la lista, primero tiene que estar bien el archivo (mirá el cartel de arriba).</p>
     {% else %}
     <button class="btn btn-primary" name="accion" value="aplicar"
-            data-confirmar="¿Actualizar {{ cambios | length }} precios de {{ subida.proveedor }}?"
-            data-confirmar-detalle="Se cambia el costo y se recalcula el precio de venta con el markup de cada uno."
-            data-confirmar-boton="Actualizar precios">
-      <i class="fa-solid fa-check"></i> Aplicar los {{ cambios | length }} cambios</button>
+            data-confirmar="¿Aplicar la lista de {{ subida.proveedor }}?"
+            data-confirmar-detalle="{{ cambios | length }} cambian de costo y se les recalcula la venta con su markup. A esos y a los {{ sin_cambio | length }} que quedan igual se les anota la fecha de hoy."
+            data-confirmar-boton="Aplicar la lista">
+      <i class="fa-solid fa-check"></i> {{ ('Aplicar los ' ~ (cambios | length) ~ ' cambios') if cambios else 'Anotar la fecha de hoy' }}</button>
     {% endif %}
   </div>
-  {% else %}
-  <div class="card-body">{{ vacio('fa-equals', ('Los ' ~ (sin_cambio | length) ~ ' repuestos de ' ~ subida.proveedor ~ ' ya están al precio de esta lista: no hay nada que actualizar.')
-      if sin_cambio else 'Con este mapeo no cambia ningún precio. Revisá las columnas de arriba.') }}</div>
   {% endif %}
 
-  {% if no_encontrados %}
+  {% if afuera %}
   <div class="card-body" style="border-top:1px solid var(--border)">
-    <details><summary class="muted small">{{ no_encontrados | length }} repuestos de {{ subida.proveedor }} que no están en el archivo</summary>
-      <ul class="muted small" style="columns:2;margin-top:8px">
-        {% for r in no_encontrados %}<li>{{ r.nro_parte or '—' }} · {{ r.nombre | truncate(60) }}</li>{% endfor %}
+    <details {{ 'open' if afuera | length <= 10 }}><summary class="muted small">{{ afuera | length }} repuesto{{ 's' if afuera | length != 1 }} de {{ subida.proveedor }} que esta lista no actualiza</summary>
+      <ul class="small" style="margin-top:8px">
+        {% for d in afuera %}<li><a href="{{ url_for('stock.ficha', id=d.repuesto.id) }}">{{ d.repuesto.nro_parte or '—' }} · {{ d.repuesto.nombre | truncate(60) }}</a>
+          <span class="muted">— {{ d.motivo }}</span></li>{% endfor %}
       </ul></details>
   </div>
   {% endif %}

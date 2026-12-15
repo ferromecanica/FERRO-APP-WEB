@@ -31,7 +31,8 @@ from ..models import (
 )
 from ..services import drive, listas
 from ..services.stock import (
-    anular_ingreso, buscar_repuesto, confirmar_ingreso, hacer_principal, lineas_del_proveedor, para_elegir,
+    anular_ingreso, buscar_repuesto, confirmar_ingreso, hacer_principal, lineas_del_proveedor, marcar_precio,
+    para_elegir,
     posibles_duplicados, recalcular_precio_venta, regla_markup, renombrar_proveedor, repuesto_con_ese_codigo,
     usos_del_proveedor, registrar_movimiento,
 )
@@ -282,12 +283,15 @@ def ficha(id=None):
         errores = []
         for campo in CAMPOS_TEXTO:
             setattr(repuesto, campo, _texto(campo))
+        antes = (repuesto.costo_lista, repuesto.descuento_oferta)
         costo = numero_ar(request.form.get("costo_lista"))
         repuesto.costo_lista = costo or 0
         repuesto.costo_manual = bool(request.form.get("costo_manual"))
         repuesto.markup = numero_ar(request.form.get("markup")) or None
         descuento = numero_ar(request.form.get("descuento_oferta"))
         repuesto.descuento_oferta = (descuento / 100) if descuento else None
+        if not repuesto.id or antes != (repuesto.costo_lista, repuesto.descuento_oferta):
+            marcar_precio(repuesto, "a mano")
         repuesto.stock_minimo = numero_ar(request.form.get("stock_minimo")) or 0
         repuesto.categoria = db.session.get(Categoria, request.form.get("categoria_id", type=int) or 0)
         sub = db.session.get(Subcategoria, request.form.get("subcategoria_id", type=int) or 0)
@@ -725,7 +729,7 @@ def lista_precios_revisar():
         })
     guardado = PerfilLista.query.filter_by(proveedor=subida["proveedor"]).first()
     problemas, avisos = [], []
-    resultado = {"cambios": [], "sin_cambio": [], "no_encontrados": [], "sobrantes": 0, "filas": 0}
+    resultado = {"cambios": [], "sin_cambio": [], "afuera": [], "sobrantes": 0, "filas": 0}
     if perfil.get("col_codigo") not in columnas or perfil.get("col_precio") not in columnas:
         if request.method == "POST":
             flash("Decime al menos qué columna trae el código y cuál el precio.", "error")
@@ -733,12 +737,12 @@ def lista_precios_revisar():
         resultado = listas.previsualizar(ruta, subida["original"], perfil)
         problemas, avisos = listas.revisar(guardado, resultado, subida["proveedor"])
         if request.form.get("accion") == "aplicar" and not problemas:
-            cantidad = listas.aplicar(resultado["cambios"])
+            cantidad = listas.aplicar(resultado, perfil["proveedor"])
             _guardar_perfil(perfil, resultado)
             db.session.commit()
             session.pop("lista_precios", None)
             ruta.unlink(missing_ok=True)
-            flash(f"Listo: {cantidad} precios actualizados de {perfil['proveedor']}.", "ok")
+            flash(_resumen_lista(perfil["proveedor"], cantidad, resultado), "ok")
             return redirect(url_for(".lista"))
         if request.form.get("accion") == "aplicar":
             flash("No actualicé nada: el archivo no vino como se esperaba.", "error")
@@ -746,10 +750,22 @@ def lista_precios_revisar():
     return render_template("stock/listas_revisar.html", columnas=columnas, filas=primeras, perfil=perfil,
                            subida=subida, problemas=problemas, avisos=avisos, guardado=guardado,
                            cambios=resultado["cambios"], sin_cambio=resultado["sin_cambio"],
-                           no_encontrados=resultado["no_encontrados"], sobrantes=resultado["sobrantes"],
+                           afuera=resultado["afuera"], sobrantes=resultado["sobrantes"],
                            total_filas=resultado["filas"], campos_codigo=listas.CAMPOS_CODIGO,
                            ejemplos={c: next((str(f[c]) for f in primeras if str(f.get(c) or "").strip()), "")
                                      for c in columnas})
+
+
+def _resumen_lista(proveedor, cambiaron, resultado):
+    """El cartel del final: cuántos cambiaron, cuántos siguen igual y cuáles no se tocaron y por qué."""
+    igual, afuera = len(resultado["sin_cambio"]), resultado["afuera"]
+    texto = (f"Lista de {proveedor}: {cambiaron} cambiaron de precio y {igual} siguen igual "
+             f"(todos quedan con fecha de hoy).")
+    if afuera:
+        detalle = "; ".join(f"{d['repuesto'].nombre} ({d['motivo']})" for d in afuera[:6])
+        resto = f" y {len(afuera) - 6} más" if len(afuera) > 6 else ""
+        texto += f" {len(afuera)} no se actualizaron: {detalle}{resto}."
+    return texto
 
 
 def _guardar_perfil(perfil, resultado):

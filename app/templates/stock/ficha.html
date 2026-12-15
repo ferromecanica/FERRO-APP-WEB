@@ -108,7 +108,9 @@
         <div><label>Costo de lista *</label><input name="costo_lista" id="costo_lista" inputmode="decimal" class="plata" required
              value="{{ v('costo_lista', (r.costo_lista | numero(2)) if r.id else '') }}" placeholder="$">
           <label class="check" style="margin-top:6px"><input type="checkbox" name="costo_manual" value="1" {{ 'checked' if (f.get('costo_manual') if f else r.costo_manual) }}>
-            Costo fijo: la actualización de listas no lo cambia</label></div>
+            Costo fijo: la actualización de listas no lo cambia</label>
+          {% if r.precio_fecha %}<div class="muted small" style="margin-top:4px" title="Última vez que se actualizó o confirmó el costo">
+            <i class="fa-regular fa-clock"></i> Precio del {{ r.precio_fecha.strftime('%d/%m/%Y') }}{% if r.precio_origen %} · {{ r.precio_origen }}{% endif %}</div>{% endif %}</div>
         <div><label>Descuento oferta (%)</label><input name="descuento_oferta" id="descuento" inputmode="decimal"
              value="{{ v('descuento_oferta', (r.descuento_oferta * 100) | numero(1) if r.descuento_oferta else '') }}" placeholder="0"></div>
         <div><label>Markup propio</label><input name="markup" id="markup_propio" inputmode="decimal" value="{{ v('markup', (r.markup | numero(2)) if r.markup else '') }}" placeholder="Ej.: 1,4">
