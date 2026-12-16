@@ -148,3 +148,13 @@
   iniciar();
   document.body.addEventListener('htmx:afterSwap', iniciar);
 })();
+
+/* La flechita de un código con varias marcas: despliega o pliega los renglones de sus marcas */
+window.FerroDesplegar = function (boton, codigo, evento) {
+  if (evento) evento.stopPropagation();   // que no abra la ficha del renglón
+  var abrir = boton.getAttribute('aria-expanded') !== 'true';
+  boton.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  boton.closest('tbody').querySelectorAll('tr[data-de="' + codigo + '"]').forEach(function (tr) {
+    tr.classList.toggle('oculta', !abrir);
+  });
+};

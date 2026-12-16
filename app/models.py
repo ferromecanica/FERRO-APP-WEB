@@ -693,6 +693,15 @@ class Repuesto(TimestampMixin, db.Model):
         return bool(self.grupo_id) or bool(self.variantes)
 
     @property
+    def stock_codigo(self):
+        """El stock del código: el de todas sus marcas sumado."""
+        return sum(m.stock_actual or 0 for m in self.familia)
+
+    @property
+    def bajo_stock_codigo(self):
+        return self.controla_stock and self.stock_codigo <= (self.principal.stock_minimo or 0)
+
+    @property
     def nombre_con_marca(self):
         """El nombre, con la marca al final si el código tiene varias y el nombre no la dice."""
         if self.multimarca and self.marca and self.marca.lower() not in (self.nombre or "").lower():

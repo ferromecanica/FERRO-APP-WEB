@@ -404,19 +404,29 @@ def elegir_repuesto(texto, marca=None):
     return repuesto, None
 
 
-def agrupar_marcas(repuestos):
+FILTROS_DE_STOCK = {
+    "sin_stock": lambda c: c.stock_codigo <= 0,
+    "con_stock": lambda c: c.stock_codigo > 0,
+    "bajo": lambda c: c.bajo_stock_codigo,
+}
+
+
+def agrupar_marcas(repuestos, filtro=None):
     """Para los listados: cada código con todas sus marcas debajo, en el orden en que apareció.
 
-    Si la búsqueda encontró una sola marca de un código, igual se muestra el código entero:
-    así se ve qué otras marcas hay y cuántas quedan de cada una.
+    Si la búsqueda encontró una sola marca de un código, igual va el código entero: el
+    renglón del código muestra el stock sumado y las marcas se despliegan con la flechita.
+    Los filtros de stock (sin, con, para reponer) miran ese total, no una marca suelta.
     """
     filas, vistos = [], set()
+    cumple = FILTROS_DE_STOCK.get(filtro, lambda c: True)
     for r in repuestos:
         cabeza = r.principal
         if cabeza.id in vistos:
             continue
         vistos.add(cabeza.id)
-        filas.extend(cabeza.familia)
+        if cumple(cabeza):
+            filas.extend(cabeza.familia)
     return filas
 
 

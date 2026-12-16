@@ -57,7 +57,8 @@ assert 'Es otra marca del' in b and '#7001 · marca SABÓ' in b and f'#{sid}' no
 # en el listado, Sabó va debajo del 1216 aunque se busque solo una de las dos
 for q in ('SABÓ', 'ILLINOIS', '84612J', '7S659A299CB'):
     b = B(c.get(f'/stock/?q={q}'))
-    assert b.index("/stock/7001'") < b.index(f"/stock/{sid}'") and 'class="clickable variante"' in b, q
+    assert b.index("/stock/7001'") < b.index(f"/stock/{sid}'") and 'class="clickable variante oculta"' in b, q
+    assert 'FerroDesplegar(this, 7001' in b, 'la flechita para ver las marcas' 
 
 # ── Agregar otra marca desde la ficha ──
 b = post('/stock/7001/marca-nueva', {'marca': '', 'costo_lista': '1'})
@@ -136,7 +137,7 @@ mec.post(f'/mecanico/ot/{oid}/repuestos', data={'tipo': 'stock', 'repuesto': '70
 with app.app_context():
     assert db.session.get(Repuesto, sid).stock_actual == 0
 b = B(mec.get('/mecanico/stock?q=SAB'))
-assert 'class="variante"' in b and '2.500' not in b and '3.500' not in b
+assert 'class="variante oculta"' in b and 'FerroDesplegar' in b and '2.500' not in b and '3.500' not in b
 
 # ── Mostrador, presupuesto y cotizador también preguntan ──
 assert 'elegí cuál' in post('/ventas/mostrador/items', {'tipo': 'stock', 'repuesto': '7001', 'cantidad': '1'})
@@ -190,5 +191,29 @@ b = post('/stock/nuevo', {'nombre': 'REPUESTO DESPUES DE MARCAS', 'costo_lista':
 with app.app_context():
     nuevo = Repuesto.query.filter_by(nombre='REPUESTO DESPUES DE MARCAS').one()
     assert nuevo.id < Repuesto.ID_MARCAS, nuevo.id
+
+# ── El stock del código suma todas sus marcas, y los filtros miran ese total ──
+with app.app_context():
+    total = db.session.get(Repuesto, 7001).stock_codigo
+    assert total == sum(m.stock_actual for m in db.session.get(Repuesto, 7001).familia)
+    db.session.get(Repuesto, 7001).stock_actual = 0
+    db.session.get(Repuesto, sid).stock_actual = 3
+    db.session.commit()
+b = B(c.get('/stock/?q=JUNTA+ESCAPE'))
+assert 'title="ILLINOIS: 0 · SABÓ: 3' in b, 'el renglón del código muestra el total, con el detalle'
+assert "/stock/7001'" in B(c.get('/stock/?q=JUNTA+ESCAPE&filtro=con_stock'))
+assert "/stock/7001'" not in B(c.get('/stock/?q=JUNTA+ESCAPE&filtro=sin_stock')), 'Illinois en 0 no la hace "sin stock"'
+assert 'Stock: 3 <small>entre' in B(c.get('/stock/7001'))
+
+# ── Ajustar el stock de una marca desde la ficha del código ──
+b = B(c.get('/stock/7001'))
+assert 'name="marca" id="ajuste-marca"' in b and 'SABÓ · hay 3' in b
+b = post('/stock/7001/ajuste', {'marca': str(sid), 'stock_nuevo': '1', 'motivo': 'conteo'})
+assert 'Stock de SABÓ ajustado a 1' in b
+with app.app_context():
+    assert db.session.get(Repuesto, sid).stock_actual == 1 and db.session.get(Repuesto, 7001).stock_actual == 0
+post('/stock/7001/ajuste', {'stock_nuevo': '2', 'motivo': 'conteo'})   # sin elegir: la de la ficha
+with app.app_context():
+    assert db.session.get(Repuesto, 7001).stock_actual == 2 and db.session.get(Repuesto, sid).stock_actual == 1
 
 print('OK: varias marcas por código, cada una con su stock')

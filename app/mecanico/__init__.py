@@ -229,7 +229,8 @@ def stock():
     consulta = _stock._filtrar_por_columna(consulta, por_columna)
     orden, direccion = _orden_pedido({c[0] for c in COLUMNAS_STOCK}, "material")
     repuestos = agrupar_marcas(_stock._ordenar(consulta, orden, direccion)
-                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all())
+                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all(),
+                               filtro)
     return render_template(
         _plantilla("_tabla_stock", "stock"), repuestos=repuestos, q=q, arbol=_stock._arbol_categorias(),
         categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro, columnas=COLUMNAS_STOCK,

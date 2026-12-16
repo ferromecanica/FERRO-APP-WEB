@@ -13,8 +13,11 @@
   <div class="actions">
     {# Vuelve al listado como estaba: con la búsqueda y los filtros puestos #}
     <a class="btn" href="{{ volver }}"><i class="fa-solid fa-arrow-left"></i> Volver al listado</a>
-    {% if r.id %}<span class="stock-grande {{ 'stock-cero' if r.stock_actual <= 0 else ('stock-bajo' if r.bajo_stock else '') }}">
-      Stock: {{ r.stock_actual | numero(2) | replace(',00', '') }}</span>{% endif %}
+    {% if r.id and r.multimarca and not r.grupo_id %}<span class="stock-grande {{ 'stock-cero' if r.stock_codigo <= 0 else ('stock-bajo' if r.bajo_stock_codigo else '') }}"
+      title="{% for m in r.familia %}{{ m.marca or 'sin marca' }}: {{ m.stock_actual | numero(2) | replace(',00', '') }}{{ ' · ' if not loop.last }}{% endfor %}">
+      Stock: {{ r.stock_codigo | numero(2) | replace(',00', '') }} <small>entre {{ r.familia | length }} marcas</small></span>
+    {% elif r.id %}<span class="stock-grande {{ 'stock-cero' if r.stock_actual <= 0 else ('stock-bajo' if r.bajo_stock else '') }}">
+      Stock{{ (' ' ~ r.marca) if r.grupo_id and r.marca }}: {{ r.stock_actual | numero(2) | replace(',00', '') }}</span>{% endif %}
   </div>
 </div>
 {% include "stock/_tabs.html" %}
@@ -211,7 +214,16 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {{ encabezado('fa-scale-balanced', 'Ajustar stock') }}
       <div class="card-body stack-form">
-        <div><label>Cantidad real en el taller</label><input name="stock_nuevo" inputmode="decimal" placeholder="{{ r.stock_actual | numero(2) | replace(',00', '') }}" required></div>
+        {% if r.multimarca %}
+        <div><label>¿De qué marca?</label>
+          <select name="marca" id="ajuste-marca">{% for m in r.familia %}<option value="{{ m.id }}" data-stock="{{ m.stock_actual | numero(2) | replace(',00', '') }}" {{ 'selected' if m.id == r.id }}>{{ m.marca or 'sin marca' }} · hay {{ m.stock_actual | numero(2) | replace(',00', '') }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <div><label>Cantidad real en el taller</label><input name="stock_nuevo" id="ajuste-cantidad" inputmode="decimal" placeholder="{{ r.stock_actual | numero(2) | replace(',00', '') }}" required></div>
+        {% if r.multimarca %}<script>
+          document.getElementById('ajuste-marca').addEventListener('change', function (e) {
+            document.getElementById('ajuste-cantidad').placeholder = e.target.selectedOptions[0].dataset.stock;
+          });
+        </script>{% endif %}
         <div><label>Motivo</label><input name="motivo" placeholder="Ej.: conteo, rotura, devolución" required></div>
         <button class="btn"><i class="fa-solid fa-check"></i> Ajustar</button>
         <div class="muted small">Queda registrado en Movimientos. Para compras usá Ingresos.</div>

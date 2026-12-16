@@ -264,7 +264,8 @@ def lista():
     por_columna = _filtros_pedidos()
     consulta = _filtrar_por_columna(consulta, por_columna)
     repuestos = agrupar_marcas(_ordenar(consulta, orden, direccion)
-                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all())
+                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all(),
+                               filtro)
     plantilla = "stock/_tabla.html" if request.headers.get("HX-Request") else "stock/lista.html"
     return render_template(plantilla, repuestos=repuestos, q=q, arbol=_arbol_categorias(),
                            categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro,
@@ -356,7 +357,10 @@ def _en_uso(repuesto):
 
 @bp.route("/<int:id>/ajuste", methods=["POST"])
 def ajuste(id):
-    repuesto = db.get_or_404(Repuesto, id)
+    visto = db.get_or_404(Repuesto, id)
+    # en un código con varias marcas se ajusta la que se elija (por defecto, la de esta ficha)
+    marca = request.form.get("marca", type=int)
+    repuesto = next((m for m in visto.familia if m.id == marca), visto) if marca else visto
     nuevo = numero_ar(request.form.get("stock_nuevo"))
     motivo = request.form.get("motivo", "").strip()
     if nuevo is None or nuevo < 0:
@@ -369,7 +373,8 @@ def ajuste(id):
         diferencia = nuevo - repuesto.stock_actual
         registrar_movimiento(repuesto, diferencia, "Ajuste", detalle=motivo)
         db.session.commit()
-        flash(f"Stock ajustado a {nuevo:g} ({'+' if diferencia > 0 else ''}{diferencia:g}).", "ok")
+        de = f" de {repuesto.marca}" if repuesto.multimarca and repuesto.marca else ""
+        flash(f"Stock{de} ajustado a {nuevo:g} ({'+' if diferencia > 0 else ''}{diferencia:g}).", "ok")
     return redirect(url_for(".ficha", id=id) + "#stock")
 
 
