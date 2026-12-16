@@ -34,7 +34,8 @@ from ..models import (
 from ..filters import dia
 from ..services import cobros, contable, drive, reporte
 from ..services.stock import (
-    buscar_repuesto, consumir_en_ot, modificar_consumo, para_elegir, repuesto_varios, revertir_consumo,
+    consumir_en_ot, elegir_repuesto, familias_para_elegir, modificar_consumo, para_elegir, repuesto_varios,
+    revertir_consumo,
 )
 from ..validaciones import SIN_PATENTE, formatos_patente, normalizar_patente, numero_ar, patente_valida
 
@@ -359,6 +360,7 @@ def detalle(id):
     repuestos = para_elegir()
     return render_template(
         "ot/detalle.html", ot=ot, estados=ESTADOS_OT_ABIERTA, mecanicos=_mecanicos(), repuestos=repuestos,
+        familias=familias_para_elegir(),
         reportes_configurados=reporte.configurado(),
         **_contexto_cierre(ot),
     )
@@ -468,12 +470,9 @@ def repuesto_agregar(id):
         consumir_en_ot(ot, repuesto_varios(), cantidad, precio_unitario=precio, descripcion=descripcion,
                        precio_costo=numero_ar(request.form.get("costo")) or 0)
     else:
-        texto = request.form.get("repuesto", "").strip()
-        codigo = texto.split("·")[0].strip()
-        repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-        repuesto = repuesto or buscar_repuesto(texto)
-        if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-            flash(f"No encontré el repuesto «{texto}».", "error")
+        repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
+        if error:
+            flash(error, "error")
             return _volver(ot, "repuestos")
         if repuesto.stock_actual < cantidad:
             flash(f"Ojo: {repuesto.nombre} queda con stock negativo ({repuesto.stock_actual - cantidad:g}).", "info")

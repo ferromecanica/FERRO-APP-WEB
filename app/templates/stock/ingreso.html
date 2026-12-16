@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/macros.html" import elegir_marca %}
 {% from "partials/macros.html" import estado as badge, vacio %}
 {% block title %}{{ 'Ingreso #' ~ ing.id if ing.id else 'Nuevo ingreso' }}{% endblock %}
 {% macro encabezado(icono, titulo, extra='') -%}
@@ -107,9 +108,9 @@
         <form method="post" action="{{ url_for('stock.ingreso_item_agregar', id=ing.id) }}" class="fila fila-ingreso">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="c-repuesto"><label>Repuesto (nombre, código o escáner)</label>
-            <input name="repuesto" id="repuesto-ingreso" list="lista-repuestos" autocomplete="off" required data-escaner
+            <input name="repuesto" id="repuesto-ingreso" list="lista-repuestos" data-marcas autocomplete="off" required data-escaner
                    value="{{ (elegido.id ~ ' · ' ~ elegido.nombre) if elegido else '' }}" placeholder="Escribí para buscar…">
-            <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}" data-costo="{{ r.costo_lista or 0 }}">stock {{ r.stock_actual | numero(1) }} · costo {{ r.precio_costo | pesos(2) }}</option>{% endfor %}</datalist></div>
+            <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}" data-costo="{{ r.costo_lista or 0 }}">stock {{ r.stock_actual | numero(1) }} · costo {{ r.precio_costo | pesos(2) }}</option>{% endfor %}</datalist>{{ elegir_marca(familias) }}</div>
           <div class="c-cant"><label>Cant.</label><input name="cantidad" inputmode="decimal" value="1"></div>
           <div class="c-plata"><label>Costo unit.</label><input name="costo_unitario" id="costo-ingreso" inputmode="decimal" class="plata"
                value="{{ (elegido.costo_lista | numero(2)) if elegido and elegido.costo_lista else '' }}" placeholder="$ (deja el actual)"></div>
@@ -158,13 +159,27 @@
 <script>
   if (document.getElementById('nuevo-proveedor'))
     FerroAltaEnSelect('proveedor', 'nuevo-proveedor', '{{ url_for("stock.proveedor_nuevo") }}', 'Nombre del proveedor nuevo:');
-  /* Al elegir un repuesto, sugiere su costo actual */
+  /* Al elegir un repuesto, sugiere su costo actual. Si tiene varias marcas, el de la marca
+     que se elija: el del principal sería el precio de otra (lo que pasó con la junta Sabó). */
   var campoRepuesto = document.getElementById('repuesto-ingreso');
-  if (campoRepuesto) campoRepuesto.addEventListener('input', function () {
-    var op = Array.prototype.find.call(document.querySelectorAll('#lista-repuestos option'), function (o) { return o.value === campoRepuesto.value; });
-    var costo = document.getElementById('costo-ingreso');
-    if (op && (!costo.value || costo.dataset.sugerido)) Plata.escribir(costo, parseFloat(op.dataset.costo) || 0, 2);
-  });
+  if (campoRepuesto) {
+    var costoIngreso = document.getElementById('costo-ingreso');
+    campoRepuesto.addEventListener('input', function () {
+      if (campoRepuesto.parentNode.querySelector('select.que-marca')) return;   // el costo sale de la marca que se elija
+      var op = Array.prototype.find.call(document.querySelectorAll('#lista-repuestos option'), function (o) { return o.value === campoRepuesto.value; });
+      if (op && (!costoIngreso.value || costoIngreso.dataset.sugerido)) {
+        Plata.escribir(costoIngreso, parseFloat(op.dataset.costo) || 0, 2);
+        costoIngreso.dataset.sugerido = '1';
+      }
+    });
+    costoIngreso.addEventListener('input', function () { delete costoIngreso.dataset.sugerido; });
+    campoRepuesto.addEventListener('ferro-marca', function (e) {
+      if (costoIngreso.value && !costoIngreso.dataset.sugerido) return;   // lo escribió a mano: no se toca
+      if (e.detail.costo === null) { costoIngreso.value = ''; delete costoIngreso.dataset.sugerido; return; }
+      Plata.escribir(costoIngreso, e.detail.costo || 0, 2);
+      costoIngreso.dataset.sugerido = '1';
+    });
+  }
   /* Editar un renglón en el lugar */
   document.querySelectorAll('[data-editar]').forEach(function (b) {
     b.addEventListener('click', function () {

@@ -637,15 +637,20 @@ class Repuesto(TimestampMixin, db.Model):
     estanteria = db.Column(db.String(30))  # ubicación en el taller (opcional)
     estante = db.Column(db.String(30))
     foto = db.Column(db.String(300))
+    # Otra marca del mismo repuesto: apunta al código principal (ej. la junta Sabó cuelga del 1216).
+    # Cada marca tiene su stock, su costo y su precio; el principal es el que tiene grupo_id vacío.
+    grupo_id = db.Column(db.Integer, db.ForeignKey("repuesto.id"), index=True)
 
     categoria = db.relationship("Categoria")
+    grupo = db.relationship("Repuesto", remote_side=[id], back_populates="variantes")
+    variantes = db.relationship("Repuesto", back_populates="grupo", order_by="Repuesto.id")
     subcategoria = db.relationship("Subcategoria")
     movimientos = db.relationship("MovimientoStock", back_populates="repuesto", order_by="MovimientoStock.fecha.desc()")
     consumos = db.relationship("ConsumoOT", back_populates="repuesto")      # dónde se usó, en OTs
     ventas = db.relationship("VentaItem", back_populates="repuesto")        # y en ventas de mostrador
     fotos = db.relationship("FotoRepuesto", back_populates="repuesto", order_by="FotoRepuesto.id",
                             cascade="all, delete-orphan")
-    # La marca principal son los campos de arriba; acá, las otras con las que se consigue
+    # Otros números con los que se conoce este mismo repuesto (equivalencias): sirven para buscarlo
     otras_marcas = db.relationship("RepuestoMarca", back_populates="repuesto", order_by="RepuestoMarca.id",
                                    cascade="all, delete-orphan")
 
@@ -665,6 +670,28 @@ class Repuesto(TimestampMixin, db.Model):
         return sorted(salidas, key=lambda s: s["fecha"] or date.min, reverse=True)
 
     @property
+    def principal(self):
+        """El código del que cuelga esta marca (o él mismo, si es el principal)."""
+        return self.grupo or self
+
+    @property
+    def familia(self):
+        """Todas las marcas del código: la principal primero."""
+        cabeza = self.principal
+        return [cabeza, *cabeza.variantes]
+
+    @property
+    def multimarca(self):
+        return bool(self.grupo_id) or bool(self.variantes)
+
+    @property
+    def nombre_con_marca(self):
+        """El nombre, con la marca al final si el código tiene varias y el nombre no la dice."""
+        if self.multimarca and self.marca and self.marca.lower() not in (self.nombre or "").lower():
+            return f"{self.nombre} · {self.marca}"
+        return self.nombre
+
+    @property
     def ubicacion(self):
         partes = [p for p in (self.estanteria, self.estante) if p]
         return " · ".join(partes)
@@ -679,10 +706,10 @@ class Repuesto(TimestampMixin, db.Model):
 
 
 class RepuestoMarca(db.Model):
-    """Otra marca o proveedor del mismo repuesto: comparten stock, ficha y precio de venta.
+    """Otro código con el que se conoce el mismo repuesto (un número equivalente): solo para buscarlo.
 
-    Para repuestos donde da lo mismo cuál se use (un depósito). Si interesa saber
-    cuántos hay de cada marca, como en los kits Bosch y Mahle, van en fichas separadas.
+    Las marcas que se compran y se guardan aparte, con su stock y su precio, no van
+    acá: son repuestos propios que cuelgan del principal (Repuesto.grupo_id).
     """
 
     __tablename__ = "repuesto_marca"

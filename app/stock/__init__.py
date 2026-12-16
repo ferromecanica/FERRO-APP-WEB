@@ -31,8 +31,8 @@ from ..models import (
 )
 from ..services import drive, listas
 from ..services.stock import (
-    anular_ingreso, buscar_repuesto, confirmar_ingreso, hacer_principal, lineas_del_proveedor, marcar_precio,
-    para_elegir,
+    agregar_marca, agrupar_marcas, anular_ingreso, buscar_repuesto, confirmar_ingreso, elegir_repuesto, familias_para_elegir,
+    marcar_precio, para_elegir,
     posibles_duplicados, recalcular_precio_venta, regla_markup, renombrar_proveedor, repuesto_con_ese_codigo,
     usos_del_proveedor, registrar_movimiento,
 )
@@ -263,7 +263,8 @@ def lista():
         consulta = consulta.filter(Repuesto.stock_actual <= func.coalesce(Repuesto.stock_minimo, 0))
     por_columna = _filtros_pedidos()
     consulta = _filtrar_por_columna(consulta, por_columna)
-    repuestos = _ordenar(consulta, orden, direccion).options(selectinload(Repuesto.otras_marcas)).all()
+    repuestos = agrupar_marcas(_ordenar(consulta, orden, direccion)
+                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all())
     plantilla = "stock/_tabla.html" if request.headers.get("HX-Request") else "stock/lista.html"
     return render_template(plantilla, repuestos=repuestos, q=q, arbol=_arbol_categorias(),
                            categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro,
@@ -377,6 +378,10 @@ def eliminar(id):
     if id == Repuesto.ID_VARIOS or _en_uso(repuesto):
         flash("No se puede eliminar: tiene movimientos, OT, ventas o compras asociadas.", "error")
         return redirect(url_for(".ficha", id=id))
+    if repuesto.variantes:
+        flash("No se puede eliminar: tiene otras marcas colgadas. Borrá primero esas.", "error")
+        return redirect(url_for(".ficha", id=id))
+    volver_a = repuesto.grupo_id
     for foto in repuesto.fotos:
         if foto.drive_id:
             try:
@@ -386,7 +391,7 @@ def eliminar(id):
     db.session.delete(repuesto)
     db.session.commit()
     flash(f"Repuesto #{id} eliminado.", "ok")
-    return redirect(url_for(".lista"))
+    return redirect(url_for(".ficha", id=volver_a) + "#variantes" if volver_a else url_for(".lista"))
 
 
 # ──────────────────────── Otras marcas del mismo repuesto ────────────────────
@@ -399,9 +404,32 @@ def _seccion_marcas(repuesto, abierta=False, linea_id=None, datos=None, error=No
 
 
 def _datos_de(linea):
-    return {"marca": linea.marca, "nro_parte": linea.nro_parte, "proveedor": linea.proveedor,
-            "cod_proveedor": linea.cod_proveedor, "nota": linea.nota,
-            "costo_texto": f"{linea.costo:.2f}".replace(".", ",") if linea.costo is not None else ""}
+    return {"marca": linea.marca, "nro_parte": linea.nro_parte, "nota": linea.nota}
+
+
+@bp.route("/<int:id>/marca-nueva", methods=["POST"])
+def marca_nueva(id):
+    """Otra marca del mismo código, con su stock, su proveedor y su precio."""
+    cabeza = db.get_or_404(Repuesto, id).principal
+    destino = redirect(url_for(".ficha", id=cabeza.id, volver=request.args.get("volver") or None) + "#variantes")
+    datos = {c: _texto(c) for c in ("marca", "nro_parte", "proveedor", "cod_proveedor", "marca_proveedor")}
+    texto_costo = request.form.get("costo_lista", "").strip()
+    costo = numero_ar(texto_costo) if texto_costo else None
+    if not datos["marca"]:
+        flash("Poné de qué marca es.", "error")
+    elif datos["proveedor"] and datos["proveedor"] not in _proveedores():
+        flash(f"El proveedor «{datos['proveedor']}» no está en la lista: agregalo con el +.", "error")
+    elif texto_costo and (costo is None or costo < 0):
+        flash("El costo no se entiende: escribilo como 19.922 o 19922,50.", "error")
+    else:
+        nueva = agregar_marca(cabeza, costo_lista=costo, **datos)
+        db.session.commit()
+        flash(f"Marca {nueva.marca} agregada como #{nueva.id}, con stock 0. "
+              "Entra al stock con un ingreso, eligiendo esa marca.", "ok")
+        otro = repuesto_con_ese_codigo(nueva, nueva.marca, nueva.nro_parte, nueva.proveedor, nueva.cod_proveedor)
+        if otro and otro.principal.id != cabeza.id:
+            flash(f"Ojo: ese código también está en el repuesto #{otro.id} · {otro.nombre}.", "info")
+    return destino
 
 
 @bp.route("/<int:id>/marcas", methods=["GET", "POST"])
@@ -417,29 +445,16 @@ def marcas(id):
 
     linea_id = request.form.get("linea_id", type=int)
     linea = next((m for m in repuesto.otras_marcas if m.id == linea_id), None)
-    datos = {c: _texto(c) for c in ("marca", "nro_parte", "proveedor", "cod_proveedor", "nota")}
-    texto_costo = request.form.get("costo", "").strip()
-    datos["costo_texto"] = texto_costo
-    costo = numero_ar(texto_costo) if texto_costo else None
-    error = None
-    if not (datos["marca"] or datos["nro_parte"] or datos["cod_proveedor"]):
-        error = "Poné al menos el fabricante o un código."
-    elif datos["proveedor"] and datos["proveedor"] not in _proveedores():
-        error = f"El proveedor «{datos['proveedor']}» no está en la lista: agregalo con el +."
-    elif texto_costo and (costo is None or costo < 0):
-        error = "El precio no se entiende: escribilo como 19.922 o 19922,50."
-    if error:
-        return _seccion_marcas(repuesto, abierta=True, linea_id=linea_id, datos=datos, error=error)
-
+    datos = {c: _texto(c) for c in ("marca", "nro_parte", "nota")}
+    if not datos["nro_parte"]:
+        return _seccion_marcas(repuesto, abierta=True, linea_id=linea_id, datos=datos, error="Poné el número.")
     if linea is None:
         linea = RepuestoMarca(repuesto=repuesto)
         db.session.add(linea)
-    if costo != linea.costo:
-        linea.costo, linea.fecha_costo = costo, date.today() if costo is not None else None
-    for campo in ("marca", "nro_parte", "proveedor", "cod_proveedor", "nota"):
+    for campo in ("marca", "nro_parte", "nota"):
         setattr(linea, campo, datos[campo])
     db.session.commit()
-    otro = repuesto_con_ese_codigo(repuesto, linea.marca, linea.nro_parte, linea.proveedor, linea.cod_proveedor)
+    otro = repuesto_con_ese_codigo(repuesto, linea.marca, linea.nro_parte, None, None)
     aviso = f"Ojo: ese código también está en el repuesto #{otro.id} · {otro.nombre}." if otro else None
     return _seccion_marcas(repuesto, aviso=aviso)
 
@@ -451,24 +466,6 @@ def marca_eliminar(mid):
     repuesto.otras_marcas.remove(linea)
     db.session.commit()
     return _seccion_marcas(repuesto)
-
-
-@bp.route("/marcas/<int:mid>/principal", methods=["POST"])
-def marca_principal(mid):
-    linea = db.get_or_404(RepuestoMarca, mid)
-    repuesto = linea.repuesto
-    destino = url_for(".ficha", id=repuesto.id, volver=request.args.get("volver") or None)
-    if not (linea.proveedor and linea.costo):
-        flash("Para que sea la principal necesita proveedor y precio.", "error")
-    else:
-        nombre = linea.marca or linea.proveedor
-        venta = hacer_principal(repuesto, linea)
-        db.session.commit()
-        miles = lambda n: f"{n:,.0f}".replace(",", ".")
-        flash(f"{nombre} es ahora la principal: costo ${miles(repuesto.precio_costo)}, venta ${miles(venta)}.", "ok")
-    respuesta = current_app.response_class("")
-    respuesta.headers["HX-Redirect"] = destino
-    return respuesta
 
 
 # ─────────────────────────── Categorías (alta rápida) ────────────────────────
@@ -915,7 +912,7 @@ def ingreso(id=None):
     repuestos = para_elegir()
     elegido = db.session.get(Repuesto, request.args.get("repuesto", type=int) or 0)
     return render_template("stock/ingreso.html", ing=ing, proveedores=_proveedores(), repuestos=repuestos,
-                           elegido=elegido)
+                           elegido=elegido, familias=familias_para_elegir())
 
 
 def _ingreso_editable(id):
@@ -931,14 +928,11 @@ def ingreso_item_agregar(id):
     ing = _ingreso_editable(id)
     if ing is None:
         return redirect(url_for(".ingreso", id=id))
-    texto_repuesto = request.form.get("repuesto", "").strip()
-    codigo = texto_repuesto.split("·")[0].strip()
-    repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-    repuesto = repuesto or buscar_repuesto(texto_repuesto)
+    repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
     cantidad = numero_ar(request.form.get("cantidad")) or 0
     costo = numero_ar(request.form.get("costo_unitario"))
-    if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-        flash(f"No encontré el repuesto «{texto_repuesto}».", "error")
+    if error:
+        flash(error, "error")
     elif cantidad <= 0:
         flash("La cantidad tiene que ser mayor a cero.", "error")
     else:
@@ -987,16 +981,11 @@ def ingreso_confirmar(id):
     if not ing.items:
         flash("Cargá al menos un repuesto antes de confirmar.", "error")
     else:
-        cambios = sum(1 for i in ing.items
-                      if i.costo_unitario and i.costo_unitario != i.repuesto.costo_lista
-                      and not lineas_del_proveedor(i.repuesto, ing.proveedor))
-        de_otra_marca = confirmar_ingreso(ing)
+        cambios = sum(1 for i in ing.items if i.costo_unitario and i.costo_unitario != i.repuesto.costo_lista)
+        confirmar_ingreso(ing)
         db.session.commit()
         aviso = f" Se actualizó el costo de {cambios} repuesto{'s' if cambios != 1 else ''}." if cambios else ""
         flash(f"Ingreso confirmado: entraron {len(ing.items)} repuestos al stock.{aviso}", "ok")
-        for item in de_otra_marca:
-            flash(f"#{item.repuesto.id}: {ing.proveedor} no es su marca principal, así que el costo del repuesto "
-                  "no cambió. Si ahora lo comprás ahí, tocá la estrella en Marcas y proveedores.", "info")
     return redirect(url_for(".ingreso", id=id))
 
 
@@ -1028,7 +1017,7 @@ def ingreso_eliminar(id):
 
 COMO_SE_LLAMA = {"Repuesto": "repuestos", "ConfigMarkup": "reglas de markup",
                  "IngresoStock": "ingresos", "PerfilLista": "listas de precios",
-                 "RepuestoMarca": "otras marcas de repuestos"}
+                 "RepuestoMarca": "otros códigos de repuestos"}
 
 TOPE_COMPRADOS = 20   # los archivados se ven los últimos; el resto, a un click
 

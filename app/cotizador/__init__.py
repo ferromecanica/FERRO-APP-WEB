@@ -16,11 +16,10 @@ from ..models import (
     Presupuesto,
     PresupuestoItem,
     PresupuestoTrabajo,
-    Repuesto,
     Vehiculo,
     monto_descuento,
 )
-from ..services.stock import buscar_repuesto, para_elegir
+from ..services.stock import elegir_repuesto, familias_para_elegir, para_elegir
 from ..validaciones import descuento_ar, numero_ar
 
 bp = Blueprint("cotizador", __name__)
@@ -91,6 +90,7 @@ def inicio():
     clientes = Cliente.query.order_by(db.func.lower(Cliente.nombre)).all()
     totales = _totales(coti)
     return render_template("cotizador/inicio.html", coti=coti, t=totales, repuestos=repuestos,
+                           familias=familias_para_elegir(),
                            clientes=clientes, formas=_formas_de_pago(totales["total"]),
                            vehiculos_por_cliente={c.id: [{"id": v.id, "texto": f"{v.patente} · {v.descripcion}".strip(" ·")}
                                                          for v in c.vehiculos] for c in clientes})
@@ -105,14 +105,11 @@ def item_agregar():
         return redirect(url_for(".inicio"))
 
     if request.form.get("tipo") == "stock":
-        texto = request.form.get("repuesto", "").strip()
-        codigo = texto.split("·")[0].strip()
-        repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-        repuesto = repuesto or buscar_repuesto(texto)
-        if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-            flash(f"No encontré el repuesto «{texto}».", "error")
+        repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
+        if error:
+            flash(error, "error")
             return redirect(url_for(".inicio"))
-        item = {"id": coti["proximo_id"], "repuesto_id": repuesto.id, "descripcion": repuesto.nombre,
+        item = {"id": coti["proximo_id"], "repuesto_id": repuesto.id, "descripcion": repuesto.nombre_con_marca,
                 "cantidad": cantidad, "precio": repuesto.precio_venta or 0, "costo": repuesto.precio_costo or 0}
     else:
         descripcion = request.form.get("descripcion", "").strip()

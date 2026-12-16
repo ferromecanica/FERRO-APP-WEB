@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/macros.html" import elegir_marca %}
 {% from "partials/macros.html" import vacio %}
 {% import "partials/_cobro.html" as cobro %}
 {% block title %}Venta de mostrador{% endblock %}
@@ -69,8 +70,8 @@
         <form method="post" action="{{ url_for('ventas.item_agregar') }}" class="tab-panel fila" data-panel="stock">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="stock">
           <div class="c-repuesto"><label>Repuesto (nombre, código o escáner)</label>
-            <input name="repuesto" list="lista-repuestos" autocomplete="off" required data-escaner autofocus placeholder="Escribí para buscar…">
-            <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}">stock {{ r.stock_actual | numero(1) }} · {{ r.precio_venta | pesos }}</option>{% endfor %}</datalist></div>
+            <input name="repuesto" list="lista-repuestos" data-marcas autocomplete="off" required data-escaner autofocus placeholder="Escribí para buscar…">
+            <datalist id="lista-repuestos">{% for r in repuestos %}<option value="{{ r.id }} · {{ r.nombre }}">stock {{ r.stock_actual | numero(1) }} · {{ r.precio_venta | pesos }}</option>{% endfor %}</datalist>{{ elegir_marca(familias) }}</div>
           <div class="c-cant"><label>Cant.</label><input name="cantidad" inputmode="decimal" value="1"></div>
           <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-plus"></i> Agregar</button></div>
         </form>

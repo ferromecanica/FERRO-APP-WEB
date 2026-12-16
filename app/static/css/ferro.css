@@ -1027,3 +1027,10 @@ input.chips-input, .input-group input.chips-input { flex: 1 1 70px; width: 70px;
 .alta-marca .actions { margin-top: 12px; }
 .marcas-aviso { margin: 10px 14px; }
 .mas-marcas { display: inline-block; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: .7rem; font-weight: 700; }
+
+/* «¿Qué marca?»: aparece debajo del repuesto cuando el código tiene varias marcas */
+select.que-marca { display: block; width: 100%; margin-top: 6px; border-color: var(--accent); }
+/* Las otras marcas de un código, debajo del principal en el listado de stock */
+tr.variante td[data-col="material"] { padding-left: 28px; }
+tr.variante td[data-col="material"]::before { content: "↳ "; color: var(--muted); }
+.marca-de { font-size: .85rem; }

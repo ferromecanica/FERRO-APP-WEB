@@ -84,6 +84,10 @@ def posibles_duplicados(repuesto):
     otros = Repuesto.query.options(selectinload(Repuesto.otras_marcas)).filter(Repuesto.id != Repuesto.ID_VARIOS)
     if repuesto.id:
         otros = otros.filter(Repuesto.id != repuesto.id)
+    # las otras marcas del mismo código se llaman igual a propósito: no son duplicados
+    familia = {m.id for m in repuesto.familia} if (repuesto.id or repuesto.grupo) else set()
+    if familia:
+        otros = otros.filter(Repuesto.id.notin_(familia))
     barras = _normalizar(repuesto.codigo_barras)
     encontrados = {}
     for otro in otros.all():
@@ -166,7 +170,7 @@ def consumir_en_ot(ot, repuesto, cantidad, precio_unitario=None, descripcion=Non
         cantidad=cantidad,
         precio_unitario=repuesto.precio_venta if precio_unitario is None else precio_unitario,
         precio_costo=(repuesto.precio_costo or 0) if precio_costo is None else precio_costo,
-        descripcion=descripcion or repuesto.nombre,
+        descripcion=descripcion or repuesto.nombre_con_marca,
     )
     db.session.add(consumo)
     registrar_movimiento(repuesto, -cantidad, "Consumo", detalle=consumo.descripcion, ot_id=ot.id)
@@ -201,22 +205,14 @@ def modificar_consumo(consumo, cantidad, precio_unitario, descripcion=None, prec
         consumo.precio_costo = precio_costo
 
 
-def lineas_del_proveedor(repuesto, proveedor):
-    """Las otras marcas de ese proveedor. Vacío si es el proveedor principal del repuesto."""
-    if repuesto.proveedor == proveedor:
-        return []
-    return [m for m in repuesto.otras_marcas if m.proveedor == proveedor]
-
-
 def confirmar_ingreso(ingreso):
-    """Suma al stock todos los ítems de una compra y actualiza costos.
+    """Suma al stock todos los ítems de una compra y actualiza el costo de cada uno.
 
-    Si se compró a una de las otras marcas, el precio queda en esa línea y el
-    costo del repuesto no se toca. Devuelve esos ítems, para avisarlo.
+    Cada ítem es la marca que entró (si el código tiene varias, se eligió al cargarlo),
+    así que el precio va a esa marca y las otras no se tocan.
     """
     if ingreso.estado == "Confirmado":
         raise ValueError("El ingreso ya estaba confirmado.")
-    de_otra_marca = []
     for item in ingreso.items:
         registrar_movimiento(
             item.repuesto,
@@ -225,17 +221,11 @@ def confirmar_ingreso(ingreso):
             detalle=f"{ingreso.proveedor} {ingreso.nro_factura or ''}".strip(),
             ingreso_id=ingreso.id,
         )
-        lineas = lineas_del_proveedor(item.repuesto, ingreso.proveedor)
-        if lineas:
-            de_otra_marca.append(item)
-            if item.costo_unitario and len(lineas) == 1:  # con dos marcas del mismo proveedor no se sabe cuál fue
-                lineas[0].costo, lineas[0].fecha_costo = item.costo_unitario, ingreso.fecha or date.today()
-        elif item.costo_unitario:
+        if item.costo_unitario:
             item.repuesto.costo_lista = item.costo_unitario
             recalcular_precio_venta(item.repuesto)
             marcar_precio(item.repuesto, f"compra {ingreso.proveedor}", ingreso.fecha)
     ingreso.estado = "Confirmado"
-    return de_otra_marca
 
 
 def anular_ingreso(ingreso):
@@ -335,27 +325,117 @@ def recalcular_precio_venta(repuesto):
 
 
 CAMPOS_DE_MARCA = ("marca", "nro_parte", "proveedor", "cod_proveedor", "marca_proveedor")
+# Lo que una marca nueva copia del principal: es el mismo repuesto, cambia quién lo fabrica o lo vende
+CAMPOS_COMPARTIDOS = ("nombre", "categoria_id", "subcategoria_id", "comp_marca", "comp_modelo", "comp_motor",
+                      "detalle", "estanteria", "estante")
 
 
-def hacer_principal(repuesto, linea):
-    """Intercambia la marca principal con esta línea: el repuesto pasa a costar lo de la línea.
+def agregar_marca(repuesto, costo_lista=None, origen="a mano", **datos):
+    """Crea otra marca del código: un repuesto propio, con stock en cero, que cuelga del principal.
 
-    La que era principal queda como línea, con su costo final, para poder volver.
-    Si el proveedor nuevo no tiene regla de markup se conserva el que venía:
-    sin eso, el repuesto pasaría a venderse al costo.
+    Si su proveedor no tiene regla de markup se usa el del principal: si no, se vendería al costo.
     """
-    markup_anterior = markup_para(repuesto)
-    costo_nuevo, costo_viejo = linea.costo, repuesto.precio_costo
+    cabeza = repuesto.principal
+    nueva = Repuesto(stock_actual=0, stock_minimo=0, **{c: getattr(cabeza, c) for c in CAMPOS_COMPARTIDOS})
+    db.session.add(nueva)
+    nueva.grupo = cabeza
     for campo in CAMPOS_DE_MARCA:
-        actual = getattr(repuesto, campo)
-        setattr(repuesto, campo, getattr(linea, campo))
-        setattr(linea, campo, actual)
-    linea.costo, linea.fecha_costo = costo_viejo, None
-    repuesto.costo_lista, repuesto.descuento_oferta = costo_nuevo, None
-    marcar_precio(repuesto, f"cambio a {repuesto.marca or 'otra marca'}")
-    if regla_markup(repuesto)[1] == "sin regla de markup":
-        repuesto.markup = markup_anterior
-    return recalcular_precio_venta(repuesto)
+        setattr(nueva, campo, datos.get(campo))
+    nueva.costo_lista = costo_lista or 0
+    if regla_markup(nueva)[1] == "sin regla de markup":
+        nueva.markup = markup_para(cabeza)
+    recalcular_precio_venta(nueva)
+    if costo_lista:
+        marcar_precio(nueva, origen)
+    db.session.flush()
+    return nueva
+
+
+def separar_marcas():
+    """Pasa las marcas cargadas como líneas a repuestos propios, con su stock y su precio.
+
+    Una línea con proveedor o con precio es una marca que se compra: pasa a ser un repuesto
+    que cuelga del principal, con stock en cero. Las que son solo otro número del mismo
+    repuesto (sin proveedor ni precio) quedan como están, para buscarlo. Se puede correr
+    más de una vez: la segunda no encuentra nada para pasar.
+    """
+    pasadas = []
+    for linea in RepuestoMarca.query.order_by(RepuestoMarca.id).all():
+        if not (linea.proveedor or linea.costo):
+            continue
+        principal = linea.repuesto.principal
+        nueva = agregar_marca(principal, costo_lista=linea.costo or principal.costo_lista,
+                              origen=f"marca separada ({linea.fecha_costo or 'sin fecha'})",
+                              marca=linea.marca, nro_parte=linea.nro_parte, proveedor=linea.proveedor,
+                              cod_proveedor=linea.cod_proveedor, marca_proveedor=linea.marca_proveedor)
+        if linea.fecha_costo:
+            nueva.precio_fecha = linea.fecha_costo
+        if linea.nota:
+            nueva.detalle = "\n".join(x for x in (nueva.detalle, linea.nota) if x)
+        db.session.delete(linea)
+        pasadas.append(nueva)
+    db.session.flush()
+    return pasadas
+
+
+def elegir_repuesto(texto, marca=None):
+    """El repuesto que se eligió en un campo «1216 · JUNTA…», y su marca si el código tiene varias.
+
+    Devuelve (repuesto, error). Si se escaneó o escribió el número de parte de una marca, es
+    esa. Si se eligió el código y tiene varias marcas, hace falta decir cuál (`marca`, el id).
+    """
+    texto = (texto or "").strip()
+    codigo = texto.split("·")[0].strip()
+    por_codigo = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
+    repuesto = por_codigo or buscar_repuesto(texto)
+    if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
+        return None, f"No encontré el repuesto «{texto}»."
+    elegida = str(marca or "").strip()
+    if elegida:
+        repuesto = next((m for m in repuesto.familia if str(m.id) == elegida), None)
+        if repuesto is None:
+            return None, "Esa marca no es de ese repuesto: elegila de nuevo."
+        return repuesto, None
+    if por_codigo is not None and por_codigo.grupo_id is None and por_codigo.variantes:
+        marcas = ", ".join(m.marca or m.proveedor or f"#{m.id}" for m in por_codigo.familia)
+        return None, f"«{por_codigo.nombre}» tiene varias marcas ({marcas}): elegí cuál."
+    return repuesto, None
+
+
+def agrupar_marcas(repuestos):
+    """Para los listados: cada código con todas sus marcas debajo, en el orden en que apareció.
+
+    Si la búsqueda encontró una sola marca de un código, igual se muestra el código entero:
+    así se ve qué otras marcas hay y cuántas quedan de cada una.
+    """
+    filas, vistos = [], set()
+    for r in repuestos:
+        cabeza = r.principal
+        if cabeza.id in vistos:
+            continue
+        vistos.add(cabeza.id)
+        filas.extend(cabeza.familia)
+    return filas
+
+
+def familias_para_elegir(con_precios=True):
+    """Las marcas de cada código que tiene más de una, para el desplegable «¿Qué marca?»."""
+    from ..filters import pesos  # noqa: evita el import circular al cargar la app
+    familias = {}
+    for v in Repuesto.query.filter(Repuesto.grupo_id.isnot(None)).order_by(Repuesto.id).all():
+        cabeza = v.grupo
+        if cabeza.id not in familias:
+            familias[cabeza.id] = [cabeza]
+        familias[cabeza.id].append(v)
+
+    def texto(m):
+        partes = [m.marca or "sin marca", m.proveedor, f"stock {m.stock_actual or 0:g}"]
+        if con_precios:
+            partes.append(pesos(m.precio_venta or 0))
+        return " · ".join(p for p in partes if p)
+    def dato(m):  # el costo solo va donde se ven precios: el mecánico no lo tiene que poder leer
+        return {"id": m.id, "texto": texto(m), **({"costo": m.costo_lista or 0} if con_precios else {})}
+    return {str(cid): [dato(m) for m in miembros] for cid, miembros in familias.items()}
 
 
 def repuesto_varios():
@@ -397,8 +477,10 @@ def para_elegir():
 
     Siempre el más nuevo arriba: lo que se acaba de cargar es lo que se está
     por usar, y así no hay que buscarlo en el medio de la lista.
+    Las otras marcas de un código no aparecen sueltas: se eligen después, en «¿Qué marca?».
     """
-    return Repuesto.query.filter(Repuesto.id != Repuesto.ID_VARIOS).order_by(Repuesto.id.desc()).all()
+    return (Repuesto.query.filter(Repuesto.id != Repuesto.ID_VARIOS, Repuesto.grupo_id.is_(None))
+            .order_by(Repuesto.id.desc()).all())
 
 
 def buscar_repuesto(codigo):

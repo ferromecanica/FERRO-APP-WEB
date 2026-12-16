@@ -146,6 +146,7 @@
 </form>
 
 {% if r.id %}
+{% include "stock/_variantes.html" %}
 {% with abierta=False, linea_id=None, d={}, error=None, aviso=None %}{% include "stock/_marcas.html" %}{% endwith %}
 
 <div class="card" id="fotos" style="margin-top:16px">

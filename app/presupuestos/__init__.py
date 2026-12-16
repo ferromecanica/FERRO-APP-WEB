@@ -13,11 +13,10 @@ from ..models import (
     Presupuesto,
     PresupuestoItem,
     PresupuestoTrabajo,
-    Repuesto,
     Vehiculo,
 )
 from ..services import reporte
-from ..services.stock import buscar_repuesto, para_elegir
+from ..services.stock import elegir_repuesto, familias_para_elegir, para_elegir
 from ..validaciones import descuento_ar, numero_ar
 
 bp = Blueprint("presupuestos", __name__)
@@ -48,6 +47,7 @@ def _datos_comunes():
         "vehiculos_por_cliente": {c.id: [{"id": v.id, "texto": f"{v.patente} · {v.descripcion}".strip(" ·")}
                                          for v in c.vehiculos] for c in clientes},
         "repuestos": para_elegir(),
+        "familias": familias_para_elegir(),
     }
 
 
@@ -145,14 +145,11 @@ def item_agregar(id):
         flash("La cantidad tiene que ser mayor a cero.", "error")
         return _volver(id, "items")
     if request.form.get("tipo") == "stock":
-        texto = request.form.get("repuesto", "").strip()
-        codigo = texto.split("·")[0].strip()
-        repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-        repuesto = repuesto or buscar_repuesto(texto)
-        if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-            flash(f"No encontré el repuesto «{texto}».", "error")
+        repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
+        if error:
+            flash(error, "error")
             return _volver(id, "items")
-        db.session.add(PresupuestoItem(presupuesto=p, repuesto=repuesto, descripcion=repuesto.nombre,
+        db.session.add(PresupuestoItem(presupuesto=p, repuesto=repuesto, descripcion=repuesto.nombre_con_marca,
                                        cantidad=cantidad, precio_unitario=repuesto.precio_venta or 0,
                                        costo_unitario=repuesto.precio_costo or 0))
     else:

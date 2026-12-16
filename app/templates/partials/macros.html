@@ -35,3 +35,9 @@
     </div>
   </form>
 {%- endmacro %}
+
+{# «¿Qué marca?» al lado de los campos con data-marcas, para los códigos que tienen varias #}
+{% macro elegir_marca(familias) -%}
+<script src="{{ url_for('static', filename='js/marcas.js') }}"></script>
+<script>FerroMarcas({{ (familias or {}) | tojson }});</script>
+{%- endmacro %}

@@ -13,7 +13,7 @@ from flask_login import login_required
 from ..extensions import db
 from ..models import Cliente, CondicionPago, Repuesto, Venta
 from ..services import cobros, contable
-from ..services.stock import anular_venta, buscar_repuesto, para_elegir, vender_en_mostrador
+from ..services.stock import anular_venta, elegir_repuesto, familias_para_elegir, para_elegir, vender_en_mostrador
 from ..validaciones import numero_ar
 
 bp = Blueprint("ventas", __name__)
@@ -99,7 +99,7 @@ def mostrador():
     return render_template(
         "ventas/mostrador.html", venta=venta, t=_totales(venta),
         condiciones=CondicionPago.query.filter_by(activa=True).order_by(CondicionPago.orden).all(),
-        repuestos=para_elegir(),
+        repuestos=para_elegir(), familias=familias_para_elegir(),
         clientes=Cliente.query.order_by(db.func.lower(Cliente.nombre)).all(),
         hoy=date.today(),
     )
@@ -115,16 +115,13 @@ def item_agregar():
         return redirect(url_for(".mostrador"))
 
     if request.form.get("tipo") == "stock":
-        texto = request.form.get("repuesto", "").strip()
-        codigo = texto.split("·")[0].strip()
-        repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-        repuesto = repuesto or buscar_repuesto(texto)
-        if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-            flash(f"No encontré el repuesto «{texto}».", "error")
+        repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
+        if error:
+            flash(error, "error")
             return redirect(url_for(".mostrador"))
         if repuesto.controla_stock and cantidad > (repuesto.stock_actual or 0):
             flash(f"Ojo: hay {repuesto.stock_actual or 0:g} de {repuesto.nombre} y estás vendiendo {cantidad:g}.", "info")
-        item = {"id": venta["proximo_id"], "repuesto_id": repuesto.id, "descripcion": repuesto.nombre,
+        item = {"id": venta["proximo_id"], "repuesto_id": repuesto.id, "descripcion": repuesto.nombre_con_marca,
                 "cantidad": cantidad, "precio": repuesto.precio_venta or 0, "costo": repuesto.precio_costo or 0}
     else:
         descripcion = request.form.get("descripcion", "").strip()

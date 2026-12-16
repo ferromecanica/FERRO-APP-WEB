@@ -1,0 +1,53 @@
+{# Las marcas del código: cada una es un repuesto propio, con su stock y su precio #}
+{% set cabeza = r.principal %}
+{% set familia = r.familia %}
+<div class="card" id="variantes" style="margin-top:16px">
+  <div class="card-head seccion"><h2><i class="fa-solid fa-tags"></i> Marcas</h2>
+    <span class="muted small">{% if familia | length > 1 %}{{ familia | length }} marcas · stock total {{ familia | sum(attribute='stock_actual') | numero(2) | replace(',00', '') }}{% else %}una sola marca{% endif %}</span></div>
+  {% if r.grupo_id %}
+  <div class="card-body marca-de"><i class="fa-solid fa-circle-info"></i> Es otra marca del
+    <a href="{{ url_for('stock.ficha', id=cabeza.id) }}">#{{ cabeza.id }} · {{ cabeza.nombre }}</a>. Tiene su propio stock y su propio precio.</div>
+  {% endif %}
+  <div class="table-wrap"><table class="tabla-densa lista-movil tabla-marcas">
+    <thead><tr><th class="izq">Marca</th><th class="izq">Nº de parte</th><th class="izq">Proveedor</th>
+      <th class="num">Stock</th><th class="num">Costo</th><th class="num">Venta</th></tr></thead>
+    <tbody>
+    {% for m in familia %}
+      <tr class="{{ 'marca-principal' if not m.grupo_id }}">
+        <td class="izq" data-titulo="Marca">{% if not m.grupo_id %}<i class="fa-solid fa-star" title="Principal: el código que se elige en las listas"></i> {% endif %}
+          {% if m.id == r.id %}<strong>{{ m.marca or '—' }}</strong> <span class="muted small">(esta)</span>
+          {% else %}<a href="{{ url_for('stock.ficha', id=m.id) }}">{{ m.marca or '—' }}</a>{% endif %}
+          <div class="muted small">#{{ m.id }}</div></td>
+        <td class="izq mono" data-titulo="Nº de parte">{{ m.nro_parte or '—' }}</td>
+        <td class="izq" data-titulo="Proveedor">{{ m.proveedor or '—' }}{% if m.cod_proveedor %}<div class="muted small mono">{{ m.cod_proveedor }}</div>{% endif %}</td>
+        <td class="num" data-titulo="Stock"><span class="stock {{ 'stock-cero' if m.stock_actual <= 0 else ('stock-bajo' if m.bajo_stock else '') }}">{{ m.stock_actual | numero(2) | replace(',00', '') }}</span></td>
+        <td class="num" data-titulo="Costo">{{ m.precio_costo | pesos }}{% if m.precio_fecha %}<div class="muted small">{{ m.precio_fecha.strftime('%d/%m/%Y') }}</div>{% endif %}</td>
+        <td class="num" data-titulo="Venta"><strong>{{ m.precio_venta | pesos }}</strong></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <details class="card-body" style="border-top:1px solid var(--border)" {{ 'open' if request.args.get('nueva_marca') }}>
+    <summary class="btn btn-sm"><i class="fa-solid fa-plus"></i> Agregar otra marca</summary>
+    <form method="post" action="{{ url_for('stock.marca_nueva', id=cabeza.id, volver=request.args.get('volver') or None) }}" class="alta-marca" autocomplete="off" style="margin-top:12px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="muted small" style="margin:0 0 10px">Se crea con stock 0, con el mismo nombre, categoría y ubicación que el #{{ cabeza.id }}. Entra al stock con un ingreso, eligiendo esta marca.</p>
+      <div class="form-grid-3">
+        <div><label>Marca *</label><input name="marca" list="marcas-variante" required placeholder="Ej.: SABÓ">
+          <datalist id="marcas-variante">{% for x in marcas %}<option value="{{ x }}">{% endfor %}</datalist></div>
+        <div><label>Nº de parte</label><input name="nro_parte"></div>
+        <div><label>Proveedor</label>
+          <div class="input-group">
+            <select name="proveedor" id="variante-proveedor"><option value="">Sin proveedor</option>
+              {% for p in proveedores %}<option>{{ p }}</option>{% endfor %}</select>
+            <button type="button" class="btn btn-sm" id="variante-proveedor-nuevo" title="Agregar un proveedor"><i class="fa-solid fa-plus"></i></button>
+          </div></div>
+        <div><label>Cód. de ese proveedor</label><input name="cod_proveedor"></div>
+        <div><label>Marca proveedor / envase</label><input name="marca_proveedor" placeholder="Para el markup, ej.: BOSFI"></div>
+        <div><label>Costo de lista</label><input name="costo_lista" inputmode="decimal" class="plata" placeholder="$"></div>
+      </div>
+      <div class="actions"><button class="btn btn-primary"><i class="fa-solid fa-check"></i> Agregar marca</button></div>
+    </form>
+    <script>FerroAltaEnSelect('variante-proveedor', 'variante-proveedor-nuevo', '{{ url_for("stock.proveedor_nuevo") }}', 'Nombre del proveedor nuevo:');</script>
+  </details>
+</div>

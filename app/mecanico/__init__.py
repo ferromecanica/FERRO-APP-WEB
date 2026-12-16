@@ -18,7 +18,7 @@ from ..models import (
     ESTADOS_OT, TIPOS_VEHICULO, AComprar, Categoria, Cliente, OrdenTrabajo, Repuesto, RepuestoMarca, Subcategoria,
     Vehiculo,
 )
-from ..services.stock import buscar_repuesto, consumir_en_ot, para_elegir, repuesto_varios
+from ..services.stock import agrupar_marcas, consumir_en_ot, elegir_repuesto, familias_para_elegir, para_elegir, repuesto_varios
 from ..turnos import agenda
 from ..validaciones import numero_ar
 
@@ -78,7 +78,8 @@ def inicio():
 def ot(id):
     orden = db.get_or_404(OrdenTrabajo, id)
     return render_template("mecanico/ot.html", ot=orden, estados=[e for e in ESTADOS_OT if e != "Finalizada"],
-                           repuestos=para_elegir() if orden.abierta else [])
+                           repuestos=para_elegir() if orden.abierta else [],
+                           familias=familias_para_elegir(con_precios=False) if orden.abierta else {})
 
 
 @bp.route("/ot/<int:id>/repuestos", methods=["POST"])
@@ -108,16 +109,13 @@ def repuesto_agregar(id):
         consumo.falta_precio = True
         flash(f"Anotado: {descripcion}.", "ok")
     else:
-        texto = request.form.get("repuesto", "").strip()
-        codigo = texto.split("·")[0].strip()
-        repuesto = db.session.get(Repuesto, int(codigo)) if codigo.isdigit() else None
-        repuesto = repuesto or buscar_repuesto(texto)
-        if repuesto is None or repuesto.id == Repuesto.ID_VARIOS:
-            flash(f"No encontré «{texto}» en el stock. Si no está, cargalo en «Varios».", "error")
+        repuesto, error = elegir_repuesto(request.form.get("repuesto"), request.form.get("marca"))
+        if error:
+            flash(error if "marca" in error else error.rstrip(".") + ". Si no está, cargalo en «Varios».", "error")
             return volver
         consumo = consumir_en_ot(orden, repuesto, cantidad)
         consumo.falta_precio = not repuesto.precio_venta
-        flash(f"Cargado: {repuesto.nombre}.", "ok")
+        flash(f"Cargado: {repuesto.nombre_con_marca}.", "ok")
         if repuesto.stock_actual < 0:
             flash("El sistema decía que no había tantos: avisale a Iván, así revisa el stock.", "info")
     _ot._en_proceso(orden)
@@ -230,7 +228,8 @@ def stock():
                    if request.args.get(f"f_{col}", "").strip()}
     consulta = _stock._filtrar_por_columna(consulta, por_columna)
     orden, direccion = _orden_pedido({c[0] for c in COLUMNAS_STOCK}, "material")
-    repuestos = _stock._ordenar(consulta, orden, direccion).options(selectinload(Repuesto.otras_marcas)).all()
+    repuestos = agrupar_marcas(_stock._ordenar(consulta, orden, direccion)
+                               .options(selectinload(Repuesto.otras_marcas), selectinload(Repuesto.variantes)).all())
     return render_template(
         _plantilla("_tabla_stock", "stock"), repuestos=repuestos, q=q, arbol=_stock._arbol_categorias(),
         categoria_id=categoria_id, subcategoria_id=subcategoria_id, filtro=filtro, columnas=COLUMNAS_STOCK,

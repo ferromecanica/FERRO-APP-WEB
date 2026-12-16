@@ -33,5 +33,12 @@ with app.app_context():
             print(f"Copia antes de migrar: {copia.name}")
         upgrade()
         print(f"✓ Base actualizada ({actual} → {ultima})")
+        # Las marcas que estaban cargadas como líneas pasan a tener stock y precio propios.
+        # Se puede correr siempre: si no queda ninguna por pasar, no hace nada.
+        from app.services.stock import separar_marcas  # noqa: E402
+        pasadas = separar_marcas()
+        db.session.commit()
+        for m in pasadas:
+            print(f"  marca separada: #{m.id} {m.marca or ''} ({m.proveedor or 'sin proveedor'}) del #{m.grupo_id}")
     else:
         print("✓ Base al día")

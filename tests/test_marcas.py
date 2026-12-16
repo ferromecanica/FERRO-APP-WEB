@@ -1,124 +1,176 @@
-"""Un repuesto con varias marcas y proveedores: una sola ficha, un solo stock."""
+"""Un código con varias marcas: cada una con su stock, su costo y su precio, y se elige al usarla."""
+import re
 from datetime import date
 
 from wsgi import app
 from app.extensions import db
-from app.models import ConfigMarkup, IngresoStock, IngresoStockItem, Proveedor, Repuesto, RepuestoMarca
-from app.services.stock import buscar_repuesto, confirmar_ingreso, posibles_duplicados, usos_del_proveedor
+from app.models import (
+    ConfigMarkup, ConsumoOT, IngresoStock, IngresoStockItem, OrdenTrabajo, Proveedor, Repuesto, RepuestoMarca,
+)
+from app.services.stock import (
+    buscar_repuesto, confirmar_ingreso, elegir_repuesto, posibles_duplicados, separar_marcas, usos_del_proveedor,
+)
 app.config['WTF_CSRF_ENABLED'] = False
 c = app.test_client()
 B = lambda r: r.get_data(as_text=True)
+def post(url, d=None): return B(c.post(url, data=d or {}, follow_redirects=True))
 
 with app.app_context():
     for nombre in ('Maugeri Prueba', 'Gatti Prueba'):
         db.session.add(Proveedor(nombre=nombre))
     db.session.add(ConfigMarkup(proveedor='Maugeri Prueba', marca_envase=None, markup=1.4))
-    rep = Repuesto(id=7001, nombre='DEPOSITO AGUA PRUEBA', marca='RESERPLAST', nro_parte='33227/50', proveedor='Maugeri Prueba',
-                   cod_proveedor='146133', costo_lista=20000, precio_costo=20000, precio_venta=28000, stock_actual=2,
-                   comp_marca='FIAT', comp_modelo='PALIO / FIORINO', comp_motor='EVO 1.4 8V')
+    rep = Repuesto(id=7001, nombre='JUNTA ESCAPE PRUEBA', marca='ILLINOIS', nro_parte='JAE-459', proveedor='Gatti Prueba',
+                   cod_proveedor='821485', costo_lista=9500, markup=1.4, stock_actual=1,
+                   comp_marca='FIAT', comp_modelo='PALIO / FIORINO', comp_motor='EVO 1.4 8V', estanteria='E2', estante='3')
     db.session.add(rep)
+    from app.services.stock import recalcular_precio_venta
+    recalcular_precio_venta(rep)
+    # Las marcas como se cargaban antes: una que se compra (Sabó, con proveedor y precio) y un número equivalente
+    rep.otras_marcas.append(RepuestoMarca(marca='SABÓ', nro_parte='84612J', proveedor='Maugeri Prueba',
+                                          cod_proveedor='118857', costo=2437, fecha_costo=date(2026, 12, 16)))
+    rep.otras_marcas.append(RepuestoMarca(nro_parte='7S659A299CB'))
     db.session.commit()
 
-# ── (+) Agregar marca: queda como otra línea, sin tocar stock ni costo ──
-b = B(c.post('/stock/7001/marcas', data={'marca': 'TYC', 'nro_parte': 'TYC-777', 'proveedor': 'Gatti Prueba',
-                                         'cod_proveedor': '813661', 'costo': '15.000,50'}))
-assert 'TYC-777' in b and 'Agregar marca' in b, b[:300]
+# ── Al migrar, la marca que se compra pasa a ser un repuesto propio; el número equivalente queda ──
 with app.app_context():
-    r = db.session.get(Repuesto, 7001)
-    assert len(r.otras_marcas) == 1 and r.otras_marcas[0].costo == 15000.5 and r.otras_marcas[0].fecha_costo == date.today()
-    assert (r.stock_actual, r.precio_costo, r.marca) == (2, 20000, 'RESERPLAST')
-    mid = r.otras_marcas[0].id
-
-# ── Sin ningún dato, o con un precio raro, no guarda y no pierde lo escrito ──
-b = B(c.post('/stock/7001/marcas', data={'nota': 'algo'}))
-assert 'al menos el fabricante' in b
-b = B(c.post('/stock/7001/marcas', data={'marca': 'OTRA', 'costo': 'abc'}))
-assert 'no se entiende' in b and 'value="OTRA"' in b
-with app.app_context():
-    assert RepuestoMarca.query.filter_by(repuesto_id=7001).count() == 1
-
-# ── Editar la línea ──
-b = B(c.get(f'/stock/7001/marcas?form={mid}'))
-assert 'Editar marca' in b and 'value="TYC"' in b
-c.post('/stock/7001/marcas', data={'linea_id': mid, 'marca': 'TYC', 'nro_parte': 'TYC-778', 'proveedor': 'Gatti Prueba',
-                                   'cod_proveedor': '813661', 'costo': '15.000,50'})
-with app.app_context():
-    assert RepuestoMarca.query.filter_by(repuesto_id=7001).count() == 1
-    assert db.session.get(RepuestoMarca, mid).nro_parte == 'TYC-778'
-
-# ── Se encuentra por cualquiera de sus marcas y códigos ──
-for q in ('TYC', 'TYC-778', '813661'):
-    assert 'DEPOSITO AGUA PRUEBA' in B(c.get(f'/stock/?q={q}')), q
-assert 'DEPOSITO AGUA PRUEBA' in B(c.get('/stock/?f_marca=tyc'))
-assert 'DEPOSITO AGUA PRUEBA' in B(c.get('/stock/?f_proveedor=gatti'))
-assert 'DEPOSITO AGUA PRUEBA' not in B(c.get('/stock/?f_marca=bosch'))
-assert 'mas-marcas' in B(c.get('/stock/?q=TYC'))
-with app.app_context():
-    assert buscar_repuesto('TYC-778').id == 7001 and buscar_repuesto('813661').id == 7001
-    # El control de repetidos también lo ve
-    nuevo = Repuesto(nombre='OTRO NOMBRE CUALQUIERA', marca='TYC', nro_parte='TYC-778')
-    motivos = [m for o, m in posibles_duplicados(nuevo) if o.id == 7001]
-    db.session.rollback()
-    assert motivos and 'otra marca' in motivos[0], motivos
-
-# ── Comprarle a la otra marca: el precio queda en su línea, el costo del repuesto no cambia ──
-with app.app_context():
-    ing = IngresoStock(proveedor='Gatti Prueba', fecha=date(2026, 11, 20), estado='Borrador')
-    ing.items.append(IngresoStockItem(repuesto_id=7001, cantidad=1, costo_unitario=16000))
-    db.session.add(ing)
-    db.session.flush()
-    otras = confirmar_ingreso(ing)
+    pasadas = separar_marcas()
     db.session.commit()
+    assert len(pasadas) == 1
+    sabo = pasadas[0]
+    sid = sabo.id
     r = db.session.get(Repuesto, 7001)
-    assert len(otras) == 1 and r.stock_actual == 3 and r.costo_lista == 20000
-    assert r.otras_marcas[0].costo == 16000 and r.otras_marcas[0].fecha_costo == date(2026, 11, 20)
-    # A la principal, como siempre
-    ing = IngresoStock(proveedor='Maugeri Prueba', fecha=date(2026, 11, 21), estado='Borrador')
-    ing.items.append(IngresoStockItem(repuesto_id=7001, cantidad=1, costo_unitario=21000))
-    db.session.add(ing)
-    db.session.flush()
-    assert confirmar_ingreso(ing) == []
-    db.session.commit()
-    r = db.session.get(Repuesto, 7001)
-    assert r.costo_lista == 21000 and r.precio_venta == 29400 and r.otras_marcas[0].costo == 16000
+    assert sabo.grupo_id == 7001 and (sabo.marca, sabo.proveedor, sabo.cod_proveedor, sabo.nro_parte) == \
+        ('SABÓ', 'Maugeri Prueba', '118857', '84612J')
+    assert (sabo.costo_lista, sabo.precio_venta, sabo.stock_actual) == (2437, round(2437 * 1.4, 2), 0)
+    assert sabo.precio_fecha == date(2026, 12, 16)
+    assert (sabo.nombre, sabo.estanteria, sabo.comp_modelo) == ('JUNTA ESCAPE PRUEBA', 'E2', 'PALIO / FIORINO')
+    assert r.stock_actual == 1 and r.costo_lista == 9500, 'el stock y el precio del principal no cambian'
+    assert [m.nro_parte for m in r.otras_marcas] == ['7S659A299CB']
+    assert [m.id for m in r.familia] == [7001, sid] and sabo.nombre_con_marca == 'JUNTA ESCAPE PRUEBA · SABÓ'
+    assert separar_marcas() == [], 'la segunda vez no hay nada para pasar'
 
-# ── Pasar a principal intercambia todo; sin regla de markup no se vende al costo ──
-r = c.post(f'/stock/marcas/{mid}/principal')
-assert r.headers.get('HX-Redirect') == '/stock/7001', r.headers
-assert 'costo $16.000, venta $22.400' in B(c.get('/stock/7001'))
-with app.app_context():
-    r = db.session.get(Repuesto, 7001)
-    assert (r.marca, r.proveedor, r.cod_proveedor, r.costo_lista) == ('TYC', 'Gatti Prueba', '813661', 16000)
-    assert r.precio_venta == 22400, r.precio_venta   # conserva el 1,4 que tenía
-    l = r.otras_marcas[0]
-    assert (l.marca, l.proveedor, l.cod_proveedor, l.costo) == ('RESERPLAST', 'Maugeri Prueba', '146133', 21000)
-    assert r.stock_actual == 4
+# ── En la ficha se ven las dos marcas con su stock y su precio; en la de Sabó, de quién es ──
+b = B(c.get('/stock/7001'))
+assert 'id="variantes"' in b and f'/stock/{sid}' in b and '2 marcas' in b and 'Otros códigos' in b and '7S659A299CB' in b
+assert 'Es otra marca del' in B(c.get(f'/stock/{sid}'))
+# en el listado, Sabó va debajo del 1216 aunque se busque solo una de las dos
+for q in ('SABÓ', 'ILLINOIS', '84612J', '7S659A299CB'):
+    b = B(c.get(f'/stock/?q={q}'))
+    assert b.index("/stock/7001'") < b.index(f"/stock/{sid}'") and 'class="clickable variante"' in b, q
 
-# ── Un proveedor en uso por una línea se renombra junto y no se puede borrar ──
+# ── Agregar otra marca desde la ficha ──
+b = post('/stock/7001/marca-nueva', {'marca': '', 'costo_lista': '1'})
+assert 'Poné de qué marca es' in b
+b = post('/stock/7001/marca-nueva', {'marca': 'TARANTO', 'proveedor': 'Gatti Prueba', 'costo_lista': '5.000,50'})
+assert 'Marca TARANTO agregada' in b
 with app.app_context():
-    assert usos_del_proveedor('Maugeri Prueba')['RepuestoMarca'] == 1
+    taranto = Repuesto.query.filter_by(marca='TARANTO').one()
+    tid = taranto.id
+    assert taranto.grupo_id == 7001 and taranto.costo_lista == 5000.5 and taranto.stock_actual == 0
+    assert taranto.precio_venta == round(5000.5 * 1.4, 2), 'sin regla para Gatti usa el markup del principal'
+    # agregarla desde la ficha de una marca la cuelga igual del principal
+    c.post(f'/stock/{sid}/marca-nueva', data={'marca': 'OTRA PRUEBA'})
+    assert Repuesto.query.filter_by(marca='OTRA PRUEBA').one().grupo_id == 7001
+    # no son duplicados entre ellas aunque se llamen igual
+    assert not [o for o, _ in posibles_duplicados(db.session.get(Repuesto, sid)) if o.principal.id == 7001]
+
+# ── Elegir la marca: el código solo no alcanza; el nº de parte de una marca, sí ──
+with app.app_context():
+    assert elegir_repuesto('7001 · JUNTA ESCAPE PRUEBA')[0] is None
+    assert 'varias marcas' in elegir_repuesto('7001 · JUNTA ESCAPE PRUEBA')[1]
+    assert elegir_repuesto('7001 · JUNTA ESCAPE PRUEBA', str(sid))[0].id == sid
+    assert elegir_repuesto('7001', '7001')[0].id == 7001
+    assert 'no es de ese repuesto' in elegir_repuesto('7001', '1000')[1]
+    assert elegir_repuesto('84612J')[0].id == sid and buscar_repuesto('84612J').id == sid
+    assert elegir_repuesto('7S659A299CB')[0].id == 7001
+
+# ── Comprar la Sabó: entra a la Sabó, con su costo, y el principal no se toca ──
+with app.app_context():
+    ing = IngresoStock(proveedor='Maugeri Prueba', fecha=date(2026, 12, 17), estado='Borrador')
+    db.session.add(ing); db.session.commit(); iid = ing.id
+b = post(f'/stock/ingresos/{iid}/items', {'repuesto': '7001 · JUNTA ESCAPE PRUEBA', 'cantidad': '2', 'costo_unitario': '2.500'})
+assert 'varias marcas' in b and 'elegí cuál' in b
+b = B(c.get(f'/stock/ingresos/{iid}'))
+assert 'data-marcas' in b and 'js/marcas.js' in b and '"7001": [' in b
+post(f'/stock/ingresos/{iid}/items', {'repuesto': '7001 · JUNTA ESCAPE PRUEBA', 'marca': str(sid), 'cantidad': '2', 'costo_unitario': '2.500'})
+post(f'/stock/ingresos/{iid}/confirmar')
+with app.app_context():
+    s, r = db.session.get(Repuesto, sid), db.session.get(Repuesto, 7001)
+    assert (s.stock_actual, s.costo_lista, s.precio_origen) == (2, 2500, 'compra Maugeri Prueba')
+    assert (r.stock_actual, r.costo_lista) == (1, 9500)
+
+# ── En la OT: pregunta la marca, descuenta de esa y la descripción la dice ──
+with app.app_context():
+    ot = OrdenTrabajo.query.filter(OrdenTrabajo.estado != 'Cerrada').first()
+    oid = ot.id
+b = post(f'/ot/{oid}/repuestos', {'tipo': 'stock', 'repuesto': '7001 · JUNTA ESCAPE PRUEBA', 'cantidad': '1'})
+assert 'elegí cuál' in b
+b = B(c.get(f'/ot/{oid}'))
+assert 'data-marcas' in b and 'SAB\\u00d3 \\u00b7 Maugeri Prueba \\u00b7 stock 2' in b
+post(f'/ot/{oid}/repuestos', {'tipo': 'stock', 'repuesto': '7001 · JUNTA ESCAPE PRUEBA', 'marca': str(sid), 'cantidad': '1'})
+with app.app_context():
+    consumo = ConsumoOT.query.filter_by(ot_id=oid, repuesto_id=sid).one()
+    assert consumo.descripcion == 'JUNTA ESCAPE PRUEBA · SABÓ' and consumo.precio_unitario == round(2500 * 1.4, 2)
+    assert db.session.get(Repuesto, sid).stock_actual == 1 and db.session.get(Repuesto, 7001).stock_actual == 1
+# en la lista para elegir aparece el código una vez, no cada marca suelta
+assert not re.search(rf'<option value="{sid} ·', b)
+
+# ── El mecánico también elige la marca, sin ver costos ni precios ──
+with app.app_context():
+    from app.models import Usuario
+    import secrets
+    clave = secrets.token_hex(8)
+    u = Usuario(email='mec-marcas@ferro.test', nombre='Mec Marcas', rol='MEC'); u.set_password(clave)
+    db.session.add(u); db.session.commit()
+mec = app.test_client()
+mec.post('/login', data={'email': 'mec-marcas@ferro.test', 'password': clave})
+b = B(mec.get(f'/mecanico/ot/{oid}'))
+i = b.index('FerroMarcas(')
+assert 'stock 1' in b[i:i + 900] and 'costo' not in b[i:i + 900] and '$' not in b[i:i + 900], b[i:i + 900]
+r = mec.post(f'/mecanico/ot/{oid}/repuestos', data={'tipo': 'stock', 'repuesto': '7001', 'cantidad': '1'}, follow_redirects=True)
+assert 'elegí cuál' in B(r)
+mec.post(f'/mecanico/ot/{oid}/repuestos', data={'tipo': 'stock', 'repuesto': '7001', 'marca': str(sid), 'cantidad': '1'})
+with app.app_context():
+    assert db.session.get(Repuesto, sid).stock_actual == 0
+b = B(mec.get('/mecanico/stock?q=SAB'))
+assert 'class="variante"' in b and '2.500' not in b and '3.500' not in b
+
+# ── Mostrador, presupuesto y cotizador también preguntan ──
+assert 'elegí cuál' in post('/ventas/mostrador/items', {'tipo': 'stock', 'repuesto': '7001', 'cantidad': '1'})
+assert 'elegí cuál' in post('/cotizador/items', {'tipo': 'stock', 'repuesto': '7001', 'cantidad': '1'})
+b = post('/cotizador/items', {'tipo': 'stock', 'repuesto': '7001', 'marca': str(tid), 'cantidad': '1'})
+assert 'JUNTA ESCAPE PRUEBA · TARANTO' in b
+
+# ── Proveedores: renombrar y borrar ven las marcas como repuestos ──
+with app.app_context():
+    assert usos_del_proveedor('Maugeri Prueba')['Repuesto'] >= 1
     pid = Proveedor.query.filter_by(nombre='Maugeri Prueba').one().id
-b = B(c.post(f'/stock/proveedores/{pid}/eliminar', follow_redirects=True))
-assert 'No se puede borrar' in b and 'otras marcas' in b
 c.post(f'/stock/proveedores/{pid}/editar', data={'nombre': 'Maugeri Dos'})
 with app.app_context():
-    assert db.session.get(RepuestoMarca, mid).proveedor == 'Maugeri Dos'
+    assert db.session.get(Repuesto, sid).proveedor == 'Maugeri Dos'
+
+# ── No se borra un código con marcas colgadas; una marca sin uso sí, y vuelve al principal ──
+assert 'tiene otras marcas' in post('/stock/7001/eliminar')
+with app.app_context():
+    otra = Repuesto.query.filter_by(marca='OTRA PRUEBA').one().id
+r = c.post(f'/stock/{otra}/eliminar')
+assert r.location.endswith('/stock/7001#variantes'), r.location
+with app.app_context():
+    assert db.session.get(Repuesto, otra) is None and db.session.get(Repuesto, 7001) is not None
 
 # ── Los autos en burbujas viajan como un solo campo y la ficha los ofrece sueltos ──
 b = B(c.get('/stock/7001'))
 assert 'data-chips' in b and 'js/chips.js' in b and '<option value="FIORINO">' in b and '<option value="PALIO">' in b
 
-# ── Quitar la línea no toca el repuesto, y borrar el repuesto se lleva sus líneas ──
+# ── Otros códigos: se agregan y se quitan sin tocar el repuesto ──
+b = B(c.post('/stock/7001/marcas', data={'nro_parte': ''}))
+assert 'Poné el número' in b
+B(c.post('/stock/7001/marcas', data={'nro_parte': 'F000TE146M', 'marca': 'BOSCH'}))
+with app.app_context():
+    assert buscar_repuesto('F000TE146M').id == 7001
+    mid = RepuestoMarca.query.filter_by(nro_parte='F000TE146M').one().id
 c.post(f'/stock/marcas/{mid}/eliminar')
 with app.app_context():
-    r = db.session.get(Repuesto, 7001)
-    assert not r.otras_marcas and r.stock_actual == 4
-    extra = Repuesto(id=7002, nombre='SIN USAR PRUEBA', costo_lista=1)
-    extra.otras_marcas.append(RepuestoMarca(marca='X'))
-    db.session.add(extra)
-    db.session.commit()
-c.post('/stock/7002/eliminar')
-with app.app_context():
-    assert db.session.get(Repuesto, 7002) is None and not RepuestoMarca.query.filter_by(marca='X').count()
+    assert not RepuestoMarca.query.filter_by(nro_parte='F000TE146M').count()
 
-print('OK: varias marcas por repuesto')
+print('OK: varias marcas por código, cada una con su stock')
