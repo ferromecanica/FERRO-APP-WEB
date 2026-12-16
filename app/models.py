@@ -606,6 +606,9 @@ class PerfilLista(db.Model):
 
 class Repuesto(TimestampMixin, db.Model):
     ID_VARIOS = 99  # "Varios / Mano de Obra": ítem genérico sin control de stock
+    # Las otras marcas de un código llevan un número interno desde acá, que nunca se muestra:
+    # así no se comen los códigos de los repuestos nuevos (después del 1298 viene el 1299).
+    ID_MARCAS = 1_000_000
 
     id = db.Column(db.Integer, primary_key=True)
     nombre = db.Column(db.String(200), nullable=False, index=True)
@@ -668,6 +671,11 @@ class Repuesto(TimestampMixin, db.Model):
             for i in self.ventas if i.venta is not None and i.venta.ot_id is None
         ]
         return sorted(salidas, key=lambda s: s["fecha"] or date.min, reverse=True)
+
+    @property
+    def codigo(self):
+        """El número que ve el usuario: el del código principal, también para sus otras marcas."""
+        return self.principal.id
 
     @property
     def principal(self):

@@ -314,7 +314,7 @@ def ficha(id=None):
         else:
             nuevo = not repuesto.id
             if nuevo:
-                ultimo = db.session.query(func.max(Repuesto.id)).scalar() or 999
+                ultimo = db.session.query(func.max(Repuesto.id)).filter(Repuesto.id < Repuesto.ID_MARCAS).scalar() or 999
                 repuesto.id = max(ultimo + 1, 1000)
                 db.session.add(repuesto)
                 inicial = numero_ar(request.form.get("stock_inicial")) or 0
@@ -323,7 +323,8 @@ def ficha(id=None):
                     registrar_movimiento(repuesto, inicial, "Ajuste", detalle="Stock inicial")
             recalcular_precio_venta(repuesto)
             db.session.commit()
-            flash(f"Repuesto #{repuesto.id} {'creado' if nuevo else 'guardado'}.", "ok")
+            cual = f"Marca {repuesto.marca or ''} del #{repuesto.codigo}" if repuesto.grupo_id else f"Repuesto #{repuesto.id}"
+            flash(f"{cual} {'creado' if nuevo else 'guardada' if repuesto.grupo_id else 'guardado'}.", "ok")
             volver_ingreso = request.args.get("volver_ingreso", type=int)
             if volver_ingreso:
                 return redirect(url_for(".ingreso", id=volver_ingreso, repuesto=repuesto.id) + "#items")
@@ -390,7 +391,7 @@ def eliminar(id):
                 pass  # la foto queda en Drive; el repuesto se borra igual
     db.session.delete(repuesto)
     db.session.commit()
-    flash(f"Repuesto #{id} eliminado.", "ok")
+    flash(f"Marca {repuesto.marca or ''} del #{volver_a} eliminada." if volver_a else f"Repuesto #{id} eliminado.", "ok")
     return redirect(url_for(".ficha", id=volver_a) + "#variantes" if volver_a else url_for(".lista"))
 
 
@@ -424,7 +425,7 @@ def marca_nueva(id):
     else:
         nueva = agregar_marca(cabeza, costo_lista=costo, **datos)
         db.session.commit()
-        flash(f"Marca {nueva.marca} agregada como #{nueva.id}, con stock 0. "
+        flash(f"Marca {nueva.marca} agregada al {cabeza.id}, con stock 0. "
               "Entra al stock con un ingreso, eligiendo esa marca.", "ok")
         otro = repuesto_con_ese_codigo(nueva, nueva.marca, nueva.nro_parte, nueva.proveedor, nueva.cod_proveedor)
         if otro and otro.principal.id != cabeza.id:

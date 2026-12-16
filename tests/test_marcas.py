@@ -52,7 +52,8 @@ with app.app_context():
 # ── En la ficha se ven las dos marcas con su stock y su precio; en la de Sabó, de quién es ──
 b = B(c.get('/stock/7001'))
 assert 'id="variantes"' in b and f'/stock/{sid}' in b and '2 marcas' in b and 'Otros códigos' in b and '7S659A299CB' in b
-assert 'Es otra marca del' in B(c.get(f'/stock/{sid}'))
+b = B(c.get(f'/stock/{sid}'))
+assert 'Es otra marca del' in b and '#7001 · marca SABÓ' in b and f'#{sid}' not in b
 # en el listado, Sabó va debajo del 1216 aunque se busque solo una de las dos
 for q in ('SABÓ', 'ILLINOIS', '84612J', '7S659A299CB'):
     b = B(c.get(f'/stock/?q={q}'))
@@ -62,11 +63,13 @@ for q in ('SABÓ', 'ILLINOIS', '84612J', '7S659A299CB'):
 b = post('/stock/7001/marca-nueva', {'marca': '', 'costo_lista': '1'})
 assert 'Poné de qué marca es' in b
 b = post('/stock/7001/marca-nueva', {'marca': 'TARANTO', 'proveedor': 'Gatti Prueba', 'costo_lista': '5.000,50'})
-assert 'Marca TARANTO agregada' in b
+assert 'Marca TARANTO agregada al 7001' in b and str(Repuesto.ID_MARCAS) not in b
 with app.app_context():
     taranto = Repuesto.query.filter_by(marca='TARANTO').one()
     tid = taranto.id
     assert taranto.grupo_id == 7001 and taranto.costo_lista == 5000.5 and taranto.stock_actual == 0
+    assert taranto.id > Repuesto.ID_MARCAS and taranto.codigo == 7001, 'el número de la marca es interno'
+    assert sid > Repuesto.ID_MARCAS, 'las marcas separadas también' 
     assert taranto.precio_venta == round(5000.5 * 1.4, 2), 'sin regla para Gatti usa el markup del principal'
     # agregarla desde la ficha de una marca la cuelga igual del principal
     c.post(f'/stock/{sid}/marca-nueva', data={'marca': 'OTRA PRUEBA'})
@@ -172,5 +175,20 @@ with app.app_context():
 c.post(f'/stock/marcas/{mid}/eliminar')
 with app.app_context():
     assert not RepuestoMarca.query.filter_by(nro_parte='F000TE146M').count()
+
+# ── Ningún listado muestra el número interno de una marca ──
+with app.app_context():
+    s_ = db.session.get(Repuesto, sid)
+    form = {k: getattr(s_, k) or '' for k in ('nombre', 'marca', 'nro_parte', 'marca_proveedor')}
+form.update(costo_lista='2.500', proveedor='', ignorar_duplicados='1')
+b = post(f'/stock/{sid}', form)
+assert 'Marca SABÓ del #7001 guardada' in b and f'#{sid}' not in b
+for url in ['/stock/?q=JUNTA', '/stock/7001', f'/stock/ingresos/{iid}', f'/ot/{oid}', '/stock/movimientos']:
+    assert f'>{sid}<' not in B(c.get(url)) and f'#{sid}' not in B(c.get(url)), url
+# el próximo repuesto nuevo sigue la numeración de los códigos, sin saltar al rango interno
+b = post('/stock/nuevo', {'nombre': 'REPUESTO DESPUES DE MARCAS', 'costo_lista': '1', 'ignorar_duplicados': '1'})
+with app.app_context():
+    nuevo = Repuesto.query.filter_by(nombre='REPUESTO DESPUES DE MARCAS').one()
+    assert nuevo.id < Repuesto.ID_MARCAS, nuevo.id
 
 print('OK: varias marcas por código, cada una con su stock')

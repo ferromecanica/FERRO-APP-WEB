@@ -121,7 +121,7 @@ def item_agregar():
             return redirect(url_for(".mostrador"))
         if repuesto.controla_stock and cantidad > (repuesto.stock_actual or 0):
             flash(f"Ojo: hay {repuesto.stock_actual or 0:g} de {repuesto.nombre} y estás vendiendo {cantidad:g}.", "info")
-        item = {"id": venta["proximo_id"], "repuesto_id": repuesto.id, "descripcion": repuesto.nombre_con_marca,
+        item = {"id": venta["proximo_id"], "repuesto_id": repuesto.id, "codigo": repuesto.codigo, "descripcion": repuesto.nombre_con_marca,
                 "cantidad": cantidad, "precio": repuesto.precio_venta or 0, "costo": repuesto.precio_costo or 0}
     else:
         descripcion = request.form.get("descripcion", "").strip()

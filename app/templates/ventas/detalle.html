@@ -23,7 +23,7 @@
       {% for i in v.items %}
         <tr><td class="izq">{{ i.descripcion or (i.repuesto.nombre if i.repuesto else '') }}
             {% if i.repuesto_id %}<div class="muted small">
-              <a href="{{ url_for('stock.ficha', id=i.repuesto_id) }}">#{{ i.repuesto_id }}</a> · salió del stock</div>{% endif %}</td>
+              <a href="{{ url_for('stock.ficha', id=i.repuesto_id) }}">#{{ i.repuesto.codigo if i.repuesto else i.repuesto_id }}</a> · salió del stock</div>{% endif %}</td>
           <td class="num" data-titulo="Cantidad">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
           <td class="num" data-titulo="Precio">{{ i.precio_unitario | pesos }}</td>
           <td class="num" data-titulo="Subtotal"><strong>{{ i.subtotal | pesos }}</strong></td>

@@ -336,7 +336,9 @@ def agregar_marca(repuesto, costo_lista=None, origen="a mano", **datos):
     Si su proveedor no tiene regla de markup se usa el del principal: si no, se vendería al costo.
     """
     cabeza = repuesto.principal
-    nueva = Repuesto(stock_actual=0, stock_minimo=0, **{c: getattr(cabeza, c) for c in CAMPOS_COMPARTIDOS})
+    ultimo = db.session.query(db.func.max(Repuesto.id)).filter(Repuesto.id > Repuesto.ID_MARCAS).scalar()
+    nueva = Repuesto(id=(ultimo or Repuesto.ID_MARCAS) + 1, stock_actual=0, stock_minimo=0,
+                     **{c: getattr(cabeza, c) for c in CAMPOS_COMPARTIDOS})
     db.session.add(nueva)
     nueva.grupo = cabeza
     for campo in CAMPOS_DE_MARCA:
@@ -397,7 +399,7 @@ def elegir_repuesto(texto, marca=None):
             return None, "Esa marca no es de ese repuesto: elegila de nuevo."
         return repuesto, None
     if por_codigo is not None and por_codigo.grupo_id is None and por_codigo.variantes:
-        marcas = ", ".join(m.marca or m.proveedor or f"#{m.id}" for m in por_codigo.familia)
+        marcas = ", ".join(m.marca or m.proveedor or "sin marca" for m in por_codigo.familia)
         return None, f"«{por_codigo.nombre}» tiene varias marcas ({marcas}): elegí cuál."
     return repuesto, None
 

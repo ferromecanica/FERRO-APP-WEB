@@ -69,7 +69,7 @@
         <tbody>
         {% for i in p.items %}
           <tr id="item-{{ i.id }}">
-            <td class="izq">{{ i.descripcion }}{% if i.repuesto_id %}<div class="muted small">#{{ i.repuesto_id }} · del stock</div>{% endif %}</td>
+            <td class="izq">{{ i.descripcion }}{% if i.repuesto_id %}<div class="muted small">#{{ i.repuesto.codigo if i.repuesto else i.repuesto_id }} · del stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
             <td class="num" data-titulo="Precio">{{ i.precio_unitario | pesos }}
               {%- if i.descuento %}<div class="desc-renglon">−{{ i.descuento | porcentaje }}</div>{% endif %}</td>

@@ -17,7 +17,7 @@
         <td class="izq" data-titulo="Marca">{% if not m.grupo_id %}<i class="fa-solid fa-star" title="Principal: el código que se elige en las listas"></i> {% endif %}
           {% if m.id == r.id %}<strong>{{ m.marca or '—' }}</strong> <span class="muted small">(esta)</span>
           {% else %}<a href="{{ url_for('stock.ficha', id=m.id) }}">{{ m.marca or '—' }}</a>{% endif %}
-          <div class="muted small">#{{ m.id }}</div></td>
+          {% if not m.grupo_id %}<div class="muted small">#{{ m.id }}</div>{% endif %}</td>
         <td class="izq mono" data-titulo="Nº de parte">{{ m.nro_parte or '—' }}</td>
         <td class="izq" data-titulo="Proveedor">{{ m.proveedor or '—' }}{% if m.cod_proveedor %}<div class="muted small mono">{{ m.cod_proveedor }}</div>{% endif %}</td>
         <td class="num" data-titulo="Stock"><span class="stock {{ 'stock-cero' if m.stock_actual <= 0 else ('stock-bajo' if m.bajo_stock else '') }}">{{ m.stock_actual | numero(2) | replace(',00', '') }}</span></td>

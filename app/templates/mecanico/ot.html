@@ -60,7 +60,7 @@
         <tbody>
         {% for c in ot.consumos %}{% set es_varios = c.repuesto_id == 99 %}
           <tr>
-            <td class="destacado">{{ c.descripcion }}{% if not es_varios %}<div class="muted small">#{{ c.repuesto_id }} · stock</div>{% endif %}</td>
+            <td class="destacado">{{ c.descripcion }}{% if not es_varios %}<div class="muted small">#{{ c.repuesto.codigo }} · stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ c.cantidad | numero(2) | replace(',00', '') }}</td>
           </tr>
         {% endfor %}

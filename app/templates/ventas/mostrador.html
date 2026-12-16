@@ -32,7 +32,7 @@
         <tbody>
         {% for i in venta["items"] %}
           <tr id="venta-{{ i.id }}">
-            <td class="izq">{{ i.descripcion }}{% if i.repuesto_id %}<div class="muted small">#{{ i.repuesto_id }} · del stock</div>{% endif %}</td>
+            <td class="izq">{{ i.descripcion }}{% if i.repuesto_id %}<div class="muted small">#{{ i.codigo or i.repuesto_id }} · del stock</div>{% endif %}</td>
             <td class="num" data-titulo="Cantidad">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
             <td class="num" data-titulo="Precio">{{ i.precio | pesos }}</td>
             <td class="num" data-titulo="Subtotal"><strong>{{ (i.cantidad * i.precio) | pesos }}</strong></td>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ ('#' ~ r.id) if r.id else 'Nuevo repuesto' }}{% endblock %}
+{% block title %}{{ ('#' ~ r.codigo) if r.id else 'Nuevo repuesto' }}{% endblock %}
 {% macro encabezado(icono, titulo, extra='') -%}
   <div class="card-head seccion"><h2><i class="fa-solid {{ icono }}"></i> {{ titulo }}</h2>
     {% if extra %}<span class="muted small">{{ extra }}</span>{% endif %}</div>
@@ -8,8 +8,8 @@
 {% set f = request.form %}
 {% macro v(campo, valor) -%}{{ f.get(campo, valor if valor is not none else '') }}{%- endmacro %}
 <div class="page-head">
-  <div><div class="eyebrow">Stock{% if r.id %} · #{{ r.id }}{% endif %}</div>
-    <h1 style="max-width:900px">{{ r.nombre if r.id else 'Nuevo repuesto' }}</h1></div>
+  <div><div class="eyebrow">Stock{% if r.id %} · #{{ r.codigo }}{% if r.grupo_id %} · marca {{ r.marca or '' }}{% endif %}{% endif %}</div>
+    <h1 style="max-width:900px">{{ r.nombre_con_marca if r.id else 'Nuevo repuesto' }}</h1></div>
   <div class="actions">
     {# Vuelve al listado como estaba: con la búsqueda y los filtros puestos #}
     <a class="btn" href="{{ volver }}"><i class="fa-solid fa-arrow-left"></i> Volver al listado</a>
@@ -221,7 +221,7 @@
       {% if usado %}
         <p class="muted small" style="margin:0"><i class="fa-solid fa-lock"></i> No se puede eliminar: tiene movimientos u operaciones.</p>
       {% else %}
-        <form method="post" action="{{ url_for('stock.eliminar', id=r.id) }}" data-confirmar="¿Eliminar el repuesto #{{ r.id }}?" data-confirmar-detalle="{{ r.nombre }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
+        <form method="post" action="{{ url_for('stock.eliminar', id=r.id) }}" data-confirmar="{{ ('¿Eliminar la marca ' ~ (r.marca or '') ~ ' del #' ~ r.codigo ~ '?') if r.grupo_id else ('¿Eliminar el repuesto #' ~ r.id ~ '?') }}" data-confirmar-detalle="{{ r.nombre_con_marca }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i> Eliminar repuesto</button>
         </form>
