@@ -2,8 +2,9 @@
 
   resultado  = ingresos cobrados − egresos (sin sueldos ni capital) + colchón que entra
 
-De ahí se aparta el colchón que se quiere dejar para el mes siguiente, y lo que
-queda se reparte en sueldos: los dos socios cobran **el mismo porcentaje de su
+De ahí sale primero el ahorro (lo que se aparta y no vuelve: si el mes viene
+flojo, se cobra un poco menos), después el colchón que se quiere dejar para el
+mes siguiente, y lo que queda se reparte en sueldos: los dos socios cobran **el mismo porcentaje de su
 sueldo base**, con tope en el base. (Así salieron los seis cierres reales: 70,5 %
 en agosto, 100 % en junio, 10,8 % en abril.)
 
@@ -33,21 +34,23 @@ def numeros_del_mes(mes):
     }
 
 
-def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganancia=None):
+def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganancia=None, ahorro=None):
     """La propuesta de cierre del mes, socio por socio. No toca nada.
 
     colchon_objetivo: cuánto se quiere dejar guardado para el mes siguiente. Si no
     se dice nada, se pagan los sueldos hasta donde alcance y el resto se reparte.
     pct_repago / pct_ganancia: cómo partir lo que sobra (0 a 1). Si no se dicen,
     salen de la regla de siempre según haya o no deuda de capital.
+    ahorro: cuánto se aparta para ahorrar. Va antes que el colchón y los sueldos.
     """
     socios = socios or Socio.query.order_by(Socio.orden, Socio.nombre).all()
     n = numeros_del_mes(mes)
     resultado = n["ingresos"] - n["egresos"] + n["colchon_entrante"]
     disponible = max(resultado, 0)
 
-    apartado = min(max(colchon_objetivo or 0, 0), disponible)
-    para_sueldos = disponible - apartado
+    ahorro = round(min(max(ahorro or 0, 0), disponible), 2)
+    apartado = min(max(colchon_objetivo or 0, 0), disponible - ahorro)
+    para_sueldos = disponible - ahorro - apartado
 
     # Los dos cobran el mismo porcentaje de su sueldo base, hasta el tope
     bases = sum(s.sueldo_base or 0 for s in socios)
@@ -56,7 +59,7 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
                 "repago": 0.0, "ganancia": 0.0} for s in socios]
     sueldos = sum(f["sueldo"] for f in reparto)
 
-    remanente = max(disponible - apartado - sueldos, 0)
+    remanente = max(disponible - ahorro - apartado - sueldos, 0)
     deuda_usd = sum(s.capital_usd for s in socios)
     p = dict(PORCENTAJES["con_deuda" if deuda_usd > 0 else "sin_deuda"])
     if pct_repago is not None:
@@ -74,17 +77,19 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
         fila["ganancia"] = round(ganancia * (fila["socio"].participacion or 0), 2)
 
     return dict(n, mes=mes, resultado=resultado, disponible=disponible, sueldos=sueldos,
-                proporcion=proporcion, apartado=apartado, remanente=remanente, deuda_usd=deuda_usd,
+                proporcion=proporcion, ahorro=ahorro, apartado=apartado, remanente=remanente, deuda_usd=deuda_usd,
                 repago=repago, ganancia=ganancia, colchon=colchon, reparto=reparto, porcentajes=p)
 
 
 def limpiar_generado(cierre):
-    """Borra lo que había generado un cierre anterior (sueldos, devoluciones, colchón)."""
+    """Borra lo que había generado un cierre anterior (sueldos, devoluciones, colchón, ahorro)."""
     for mov in list(cierre.movimientos):
         db.session.delete(mov)
     for devolucion in list(cierre.devoluciones):
         db.session.delete(devolucion)
-    cierre.movimientos, cierre.devoluciones = [], []
+    for aporte in list(cierre.ahorros):
+        db.session.delete(aporte)
+    cierre.movimientos, cierre.devoluciones, cierre.ahorros = [], [], []
 
 
 def generar_movimientos(cierre, mes_siguiente):
@@ -118,6 +123,14 @@ def generar_movimientos(cierre, mes_siguiente):
             fecha=fecha, tipo="Colchón", mes_imputacion=mes_siguiente, clasificacion=None,
             comprobante="S/C", concepto=f"Colchón que viene de {cierre.mes}",
             total=cierre.colchon, cierre=cierre))
+    if cierre.ahorro:
+        from ..models import MovimientoAhorro
+        db.session.add(MovimientoContable(
+            fecha=fecha, tipo="Ahorro", mes_imputacion=cierre.mes, clasificacion="Ahorro",
+            comprobante="S/C", concepto=f"Ahorro del cierre de {cierre.mes}",
+            total=cierre.ahorro, cierre=cierre))
+        db.session.add(MovimientoAhorro(fecha=fecha, tipo="Aporte", pesos=cierre.ahorro, cierre=cierre,
+                                        notas=f"Ahorro del cierre de {cierre.mes}"))
 
 
 def mes_siguiente(mes):

@@ -13,6 +13,7 @@ from ..models import (
     CLASIFICACIONES,
     TIPOS_CAJA,
     CierreMensual,
+    MovimientoAhorro,
     CierreSocio,
     CompromisoCierre,
     COMPROBANTES,
@@ -389,6 +390,87 @@ def capital_eliminar(id):
     return redirect(url_for(".capital"))
 
 
+# ─────────────────────────────────── Ahorro ─────────────────────────────────
+
+
+@bp.route("/ahorro")
+def ahorro():
+    """Lo apartado en los cierres (y lo que se sacó), en pesos y en dólares."""
+    movs = MovimientoAhorro.query.order_by(MovimientoAhorro.fecha.desc(), MovimientoAhorro.id.desc()).all()
+    return render_template(
+        "contable/ahorro.html", movs=movs, hoy=date.today(), mes_actual=MovimientoContable.mes_de(date.today()),
+        total_pesos=sum(m.pesos_con_signo for m in movs),
+        en_dolares=sum(m.usd_con_signo for m in movs),
+        en_pesos=sum(m.pesos_con_signo for m in movs if not m.en_dolares))
+
+
+@bp.route("/ahorro/<int:id>/editar", methods=["POST"])
+def ahorro_editar(id):
+    """Anotar que se pasó a dólares (cuántos y a qué cotización) y dónde quedó."""
+    mov = db.get_or_404(MovimientoAhorro, id)
+    usd = numero_ar(request.form.get("usd"))
+    cotizacion = numero_ar(request.form.get("cotizacion"))
+    if usd is None and cotizacion:
+        usd = round(mov.pesos / cotizacion, 2)  # con la cotización alcanza: los dólares salen solos
+    if usd and not cotizacion:
+        cotizacion = round(mov.pesos / usd, 2)
+    if (usd is not None and usd < 0) or (cotizacion is not None and cotizacion <= 0):
+        flash("Revisá los dólares y la cotización.", "error")
+        return redirect(url_for(".ahorro"))
+    mov.usd, mov.cotizacion = (usd or None), (cotizacion if usd else None)
+    mov.destino = request.form.get("destino", "").strip()[:60] or None
+    mov.notas = request.form.get("notas", "").strip()[:300] or mov.notas
+    db.session.commit()
+    flash("Ahorro actualizado: " + (f"USD {mov.usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                                     if mov.usd else "queda en pesos") + ".", "ok")
+    return redirect(url_for(".ahorro"))
+
+
+@bp.route("/ahorro/retiro", methods=["POST"])
+def ahorro_retiro():
+    """Usar parte del ahorro: entra al mes elegido como plata que no es venta (igual que el colchón)."""
+    pesos = numero_ar(request.form.get("pesos"))
+    usd = numero_ar(request.form.get("usd"))
+    cotizacion = numero_ar(request.form.get("cotizacion"))
+    if not pesos and usd and cotizacion:
+        pesos = round(usd * cotizacion, 2)
+    mes = request.form.get("mes") or MovimientoContable.mes_de(date.today())
+    if not pesos or pesos <= 0:
+        flash("Poné cuánto se saca, en pesos (o los dólares y la cotización a la que se vendieron).", "error")
+    elif _mes_cerrado(mes):
+        flash(f"{mes_lindo(mes)} ya está cerrado: el retiro tiene que entrar en un mes abierto.", "error")
+    else:
+        fecha = _fecha("fecha", date.today())
+        notas = request.form.get("notas", "").strip()[:300] or None
+        entra = MovimientoContable(fecha=fecha, tipo="Colchón", mes_imputacion=mes, clasificacion="Retiro de ahorro",
+                                   comprobante="S/C", concepto="Retiro de ahorro" + (f": {notas}" if notas else ""),
+                                   total=pesos)
+        db.session.add(entra)
+        db.session.add(MovimientoAhorro(fecha=fecha, tipo="Retiro", pesos=pesos, usd=usd or None,
+                                        cotizacion=cotizacion if usd else None, notas=notas, movimiento=entra,
+                                        destino=request.form.get("destino", "").strip()[:60] or None))
+        db.session.commit()
+        flash(f"Retiro anotado: entra a {mes_lindo(mes)} como plata que no es venta.", "ok")
+    return redirect(url_for(".ahorro"))
+
+
+@bp.route("/ahorro/<int:id>/eliminar", methods=["POST"])
+def ahorro_eliminar(id):
+    """Solo los retiros: un aporte es parte de su cierre (se borra reabriendo ese mes)."""
+    mov = db.get_or_404(MovimientoAhorro, id)
+    if not mov.retiro:
+        flash("Ese aporte salió de un cierre: para sacarlo, reabrí ese mes.", "error")
+    elif mov.movimiento is not None and _mes_cerrado(mov.movimiento.mes_imputacion):
+        flash("El mes al que entró ese retiro ya está cerrado.", "error")
+    else:
+        if mov.movimiento is not None:
+            db.session.delete(mov.movimiento)
+        db.session.delete(mov)
+        db.session.commit()
+        flash("Retiro eliminado.", "ok")
+    return redirect(url_for(".ahorro"))
+
+
 # ───────────────────────────────── Cierre mensual ───────────────────────────
 
 
@@ -425,7 +507,8 @@ def cierre(mes):
         pct_ganancia = numero_ar(request.form.get("pct_ganancia"))
         propuesta = calculo.calcular(mes, socios, numero_ar(request.form.get("colchon_objetivo")),
                                      None if pct_repago is None else pct_repago / 100,
-                                     None if pct_ganancia is None else pct_ganancia / 100)
+                                     None if pct_ganancia is None else pct_ganancia / 100,
+                                     numero_ar(request.form.get("ahorro")))
         c = guardado or CierreMensual(mes=mes)
         # "Recalcular" vuelve a la propuesta; lo demás respeta lo que haya escrito
         recalcula = accion == "recalcular"
@@ -441,6 +524,7 @@ def cierre(mes):
         _guardar_compromisos(c)
         c.ingresos, c.egresos = propuesta["ingresos"], propuesta["egresos"]
         c.colchon_entrante = propuesta["colchon_entrante"]
+        c.ahorro = propuesta["ahorro"]
         if guardado is None:
             db.session.add(c)
         else:
@@ -466,7 +550,7 @@ def cierre(mes):
         db.session.flush()
 
         disponible = max(c.resultado, 0)
-        remanente = max(disponible - c.sueldos, 0)
+        remanente = max(disponible - (c.ahorro or 0) - c.sueldos, 0)
         colchon = numero_ar(request.form.get("colchon")) if (c.modo == "Manual" and not recalcula) else propuesta["colchon"]
         c.colchon = colchon if colchon is not None else max(remanente - repago - ganancia, 0)
 
@@ -474,8 +558,9 @@ def cierre(mes):
             c.estado = "Cerrado"
             calculo.generar_movimientos(c, calculo.mes_siguiente(mes))
             db.session.commit()
+            ahorro = f" Se apartaron {(c.ahorro or 0):,.0f} de ahorro.".replace(",", ".") if c.ahorro else ""
             flash(f"{mes_lindo(mes)} cerrado. Quedaron las liquidaciones de sueldo y el colchón "
-                  f"de {(c.colchon or 0):,.0f} para el mes que viene.".replace(",", "."), "ok")
+                  f"de {(c.colchon or 0):,.0f} para el mes que viene.".replace(",", ".") + ahorro, "ok")
         else:
             c.estado = "Abierto"
             db.session.commit()
@@ -490,9 +575,16 @@ def cierre(mes):
     objetivo = numero_ar(request.args.get("colchon_objetivo"))
     if objetivo is None and guardado is not None:
         objetivo = guardado.colchon
+    # El ahorro viene propuesto con el del último cierre: se decide mes a mes, pero suele repetirse
+    if guardado is not None:
+        ahorro = guardado.ahorro
+    else:
+        anterior = (CierreMensual.query.filter(CierreMensual.mes < mes, CierreMensual.estado == "Cerrado")
+                    .order_by(CierreMensual.mes.desc()).first())
+        ahorro = anterior.ahorro if anterior else 0
     propuesta = calculo.calcular(mes, socios, objetivo,
                                  guardado.pct_repago if guardado else None,
-                                 guardado.pct_ganancia if guardado else None)
+                                 guardado.pct_ganancia if guardado else None, ahorro)
     # Si hay un borrador guardado, se muestra lo que quedó guardado, no el cálculo
     if guardado is not None and guardado.socios:
         por_socio = {f.socio_id: f for f in guardado.socios}

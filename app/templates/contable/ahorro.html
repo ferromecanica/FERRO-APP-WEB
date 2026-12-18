@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import vacio %}
+{% block title %}Ahorro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Administración</div><h1>Ahorro</h1>
+    <div class="muted small" style="margin-top:4px">Lo que se aparta en cada cierre. No es colchón: no vuelve al mes siguiente.</div></div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:16px">
+  <div class="card kpi"><div class="kpi-label"><i class="fa-solid fa-sack-dollar"></i> Ahorrado</div>
+    <div class="kpi-value">{{ total_pesos | pesos }}</div>
+    <div class="kpi-foot">lo que salió de los cierres, menos lo que se sacó</div></div>
+  <div class="card kpi"><div class="kpi-label"><i class="fa-solid fa-dollar-sign"></i> En dólares</div>
+    <div class="kpi-value">USD {{ en_dolares | numero(2) }}</div>
+    <div class="kpi-foot">lo que ya se pasó a dólares</div></div>
+  <div class="card kpi"><div class="kpi-label"><i class="fa-solid fa-wallet"></i> Todavía en pesos</div>
+    <div class="kpi-value">{{ en_pesos | pesos }}</div>
+    <div class="kpi-foot">sin pasar a dólares</div></div>
+</div>
+
+<div class="grid grid-3-1">
+  <div class="card">
+    <div class="card-head seccion"><h2><i class="fa-solid fa-list"></i> Movimientos</h2>
+      <span class="muted small">{{ movs | length }}</span></div>
+    {% if movs %}
+    <div class="table-wrap"><table class="tabla-densa lista-movil">
+      <thead><tr><th class="centro">Fecha</th><th class="izq">Qué</th><th class="num">Pesos</th>
+        <th class="num">Dólares</th><th class="izq">Dónde</th><th></th></tr></thead>
+      <tbody>
+      {% for m in movs %}
+        <tr id="ahorro-{{ m.id }}">
+          <td class="centro fecha-chica" data-titulo="Fecha">{{ m.fecha | fecha }}</td>
+          <td class="izq" data-titulo="Qué">{{ 'Retiro' if m.retiro else 'Aporte' }}
+            {% if m.notas %}<div class="muted small">{{ m.notas }}</div>{% endif %}</td>
+          <td class="num" data-titulo="Pesos" style="color:{{ 'var(--danger)' if m.retiro else 'inherit' }}">{{ m.pesos_con_signo | pesos }}</td>
+          <td class="num" data-titulo="Dólares">{% if m.usd %}USD {{ m.usd_con_signo | numero(2) }}
+            <div class="muted small">a {{ m.cotizacion | pesos(2) }}</div>{% else %}<span class="muted">en pesos</span>{% endif %}</td>
+          <td class="izq" data-titulo="Dónde">{{ m.destino or '—' }}</td>
+          <td class="num">
+            {% if m.retiro %}
+            <form method="post" action="{{ url_for('contable.ahorro_eliminar', id=m.id) }}" style="display:inline"
+                  data-confirmar="¿Eliminar este retiro?" data-confirmar-detalle="{{ m.pesos | pesos }} · se borra también lo que entró al mes"
+                  data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn-icon" title="Eliminar"><i class="fa-solid fa-trash"></i></button></form>
+            {% else %}
+            <button type="button" class="btn btn-sm" title="Anotar los dólares que se compraron y dónde quedó"
+                    onclick="document.getElementById('editar-{{ m.id }}').hidden = !document.getElementById('editar-{{ m.id }}').hidden">
+              <i class="fa-solid fa-dollar-sign"></i> {{ 'Editar' if m.usd or m.destino else 'Pasé a dólares' }}</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% if not m.retiro %}
+        <tr id="editar-{{ m.id }}" hidden><td colspan="6">
+          <form method="post" action="{{ url_for('contable.ahorro_editar', id=m.id) }}" class="fila" style="align-items:flex-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="c-plata"><label>Dólares comprados</label><input name="usd" inputmode="decimal" value="{{ m.usd | numero(2) if m.usd else '' }}" placeholder="USD"></div>
+            <div class="c-plata"><label>Cotización</label><input name="cotizacion" inputmode="decimal" class="plata" value="{{ m.cotizacion | numero(2) if m.cotizacion else '' }}" placeholder="$"></div>
+            <div style="flex:1;min-width:160px"><label>Dónde quedó</label><input name="destino" list="destinos" value="{{ m.destino or '' }}" placeholder="Ej.: banco en dólares, Mercado Pago"></div>
+            <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-check"></i> Guardar</button></div>
+            <div class="muted small" style="flex-basis:100%">Con poner uno de los dos (dólares o cotización) alcanza: el otro sale de los {{ m.pesos | pesos }}. Si queda en pesos, dejá los dos vacíos y anotá dónde quedó.</div>
+          </form></td></tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}{{ vacio('fa-sack-dollar', 'Todavía no hay ahorro. Se aparta en el cierre del mes, en «Ahorro del mes».') }}{% endif %}
+  </div>
+
+  <form class="card" method="post" action="{{ url_for('contable.ahorro_retiro') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="card-head seccion"><h2><i class="fa-solid fa-hand-holding-dollar"></i> Usar ahorro</h2></div>
+    <div class="card-body stack-form">
+      <p class="muted small" style="margin:0">Si hace falta sacar plata del ahorro: entra al mes que elijas como plata que no es venta, igual que el colchón.</p>
+      <div><label>Fecha</label><input type="date" name="fecha" value="{{ hoy.isoformat() }}"></div>
+      <div><label>Entra al mes</label><input type="month" name="mes" value="{{ mes_actual }}"></div>
+      <div><label>Pesos</label><input name="pesos" inputmode="decimal" class="plata" placeholder="$"></div>
+      <div class="muted small">O, si son dólares que se vendieron:</div>
+      <div class="form-grid" style="gap:10px">
+        <div><label>Dólares</label><input name="usd" inputmode="decimal" placeholder="USD"></div>
+        <div><label>Cotización</label><input name="cotizacion" inputmode="decimal" class="plata" placeholder="$"></div>
+      </div>
+      <div><label>De dónde salió</label><input name="destino" list="destinos" placeholder="Opcional"></div>
+      <div><label>Para qué</label><input name="notas" placeholder="Ej.: compra de herramienta"></div>
+      <button class="btn"><i class="fa-solid fa-check"></i> Anotar retiro</button>
+    </div>
+  </form>
+</div>
+<datalist id="destinos"><option value="Banco (dólares)"><option value="Mercado Pago"><option value="Billetera virtual"></datalist>
+{% endblock %}

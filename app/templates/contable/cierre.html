@@ -46,6 +46,10 @@
       {% if not cerrado %}
       <div class="card-body" style="border-bottom:1px solid var(--border)">
         <div class="fila" style="align-items:flex-end">
+          <div class="c-plata"><label>Ahorro del mes</label>
+            <input name="ahorro" id="ahorro" inputmode="decimal" class="input-grande plata"
+                   value="{{ p.ahorro | numero if p.ahorro else '' }}" placeholder="$ 0"
+                   title="Sale antes que el colchón y los sueldos, y no vuelve el mes que viene"></div>
           <div class="c-plata"><label>Colchón que querés dejar</label>
             <input name="colchon_objetivo" id="objetivo" inputmode="decimal" class="input-grande plata"
                    value="{{ p.apartado | numero if p.apartado else '' }}" placeholder="$ 900.000"></div>
@@ -53,7 +57,7 @@
                  title="Vuelve a la propuesta automática, descartando lo escrito a mano">
             <i class="fa-solid fa-rotate"></i> Recalcular</button></div>
           <div style="flex:1;min-width:200px" class="muted small">
-            Lo que sobra va a sueldos, repartido entre los socios según cuánto gana cada uno
+            Primero sale el ahorro, después el colchón; lo que sobra va a sueldos, repartido entre los socios según cuánto gana cada uno
             (<strong id="porcentaje">{{ (p.proporcion * 100) | numero(1) }} %</strong> de su sueldo base).
           </div>
         </div>
@@ -135,9 +139,11 @@
     <div class="card resultado">
       <div class="card-head seccion"><h2><i class="fa-solid fa-chart-pie"></i> Qué queda</h2></div>
       <div class="card-body">
+        {% set ahorro = (c.ahorro if cerrado else p.ahorro) or 0 %}
+        {% if ahorro %}{{ plata('Ahorro', ahorro, 'sale antes que los sueldos y no vuelve') }}{% endif %}
         {{ plata('Sueldos', (c.sueldos if cerrado else p.sueldos),
                  ((p.proporcion * 100) | numero(1)) ~ ' % de los sueldos base' if not cerrado else '') }}
-        {{ plata('Sobra después de sueldos', (p.remanente if not cerrado else (c.resultado - c.sueldos - c.colchon))) }}
+        {{ plata('Sobra después de sueldos', (p.remanente if not cerrado else (c.resultado - (c.ahorro or 0) - c.sueldos - c.colchon))) }}
         {% if cerrado %}
         <dl class="props totales" style="margin-top:12px">
           <dt>Repago de capital</dt><dd class="num">{{ c.repago | pesos }}</dd>
@@ -292,18 +298,21 @@ Nuevo proveedor de aceites ENI, 50% pagado.">{{ (c.observaciones or '') if c els
     c.addEventListener('input', function () { modo.value = 'Manual'; });
   });
 
-  // Y si cambiás el colchón, los sueldos se recalculan sin recargar
-  var objetivo = document.getElementById('objetivo');
+  // Y si cambiás el ahorro o el colchón, los sueldos se recalculan sin recargar
+  var objetivo = document.getElementById('objetivo'), campoAhorro = document.getElementById('ahorro');
   var disponible = {{ p.disponible }}, bases = {{ socios | map(attribute='sueldo_base') | sum }};
-  if (objetivo) objetivo.addEventListener('input', function () {
+  function recalcularSueldos() {
     if (!bases) return;
-    var apartado = Math.min(Math.max(Plata.aNumero(objetivo.value), 0), disponible);
-    var prop = Math.min(1, (disponible - apartado) / bases);
+    var ahorro = Math.min(Math.max(Plata.aNumero(campoAhorro.value), 0), disponible);
+    var apartado = Math.min(Math.max(Plata.aNumero(objetivo.value), 0), disponible - ahorro);
+    var prop = Math.min(1, (disponible - ahorro - apartado) / bases);
     document.getElementById('porcentaje').textContent = (prop * 100).toFixed(1).replace('.', ',') + ' %';
     {% for s in socios %}
     Plata.escribir(document.querySelector('[name="sueldo_{{ s.id }}"]'), {{ s.sueldo_base or 0 }} * prop);
     {% endfor %}
-  });
+  }
+  if (objetivo) objetivo.addEventListener('input', recalcularSueldos);
+  if (campoAhorro) campoAhorro.addEventListener('input', recalcularSueldos);
 </script>
 {% endif %}
 {% endblock %}

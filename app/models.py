@@ -820,7 +820,7 @@ class MovimientoContable(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     fecha = db.Column(db.Date, nullable=False, index=True)
-    tipo = db.Column(db.String(20), nullable=False)  # Ingreso | Egreso | Colchón
+    tipo = db.Column(db.String(20), nullable=False)  # Ingreso | Egreso | Colchón | Ahorro (lo genera el cierre)
     mes_imputacion = db.Column(db.String(7), nullable=False, index=True)  # "2026-08"
     clasificacion = db.Column(db.String(40))
     comprobante = db.Column(db.String(20), default="S/C")
@@ -854,7 +854,7 @@ class MovimientoContable(db.Model):
 
     @property
     def signo(self):
-        return -1 if self.tipo == "Egreso" else 1
+        return -1 if self.tipo in ("Egreso", "Ahorro") else 1
 
     @staticmethod
     def mes_de(fecha):
@@ -924,6 +924,8 @@ class CierreMensual(db.Model):
     repago = db.Column(db.Float, default=0)
     ganancia = db.Column(db.Float, default=0)
     colchon = db.Column(db.Float, default=0)  # lo que se guarda para el mes que viene
+    # Lo que se aparta para ahorrar: sale antes que los sueldos y no vuelve al mes siguiente
+    ahorro = db.Column(db.Float, default=0)
     # Cómo se parte lo que sobra después de los sueldos (se puede cambiar mes a mes)
     pct_repago = db.Column(db.Float)
     pct_ganancia = db.Column(db.Float)
@@ -933,6 +935,7 @@ class CierreMensual(db.Model):
                                   order_by="CompromisoCierre.id")
     movimientos = db.relationship("MovimientoContable", back_populates="cierre")
     devoluciones = db.relationship("AporteCapital", back_populates="cierre")
+    ahorros = db.relationship("MovimientoAhorro", back_populates="cierre")
 
     @property
     def resultado(self):
@@ -958,6 +961,45 @@ class CierreMensual(db.Model):
     @property
     def compromisos_a_dejar(self):
         return sum(c.a_dejar or 0 for c in self.compromisos)
+
+
+class MovimientoAhorro(db.Model):
+    """El ahorro del taller: lo que se aparta en cada cierre y, si algún día se usa, lo que se saca.
+
+    No es colchón: el colchón vuelve al mes siguiente y se gasta; el ahorro queda
+    afuera. Cada aporte sale en pesos del cierre y puede pasarse a dólares
+    (cuántos y a qué cotización) o quedar en pesos en una billetera aparte.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    tipo = db.Column(db.String(10), default="Aporte", nullable=False)  # Aporte | Retiro
+    pesos = db.Column(db.Float, default=0, nullable=False)   # lo que salió (o volvió) en pesos
+    usd = db.Column(db.Float)                                 # si se pasó a dólares: cuántos
+    cotizacion = db.Column(db.Float)                          # a cuánto se compraron (o vendieron)
+    destino = db.Column(db.String(60))                        # dónde quedó: banco, billetera…
+    notas = db.Column(db.String(300))
+    cierre_id = db.Column(db.Integer, db.ForeignKey("cierre_mensual.id"))       # aporte de un cierre
+    movimiento_id = db.Column(db.Integer, db.ForeignKey("movimiento_contable.id"))  # el retiro, en el mes
+
+    cierre = db.relationship("CierreMensual", back_populates="ahorros")
+    movimiento = db.relationship("MovimientoContable")
+
+    @property
+    def retiro(self):
+        return self.tipo == "Retiro"
+
+    @property
+    def en_dolares(self):
+        return bool(self.usd)
+
+    @property
+    def pesos_con_signo(self):
+        return -(self.pesos or 0) if self.retiro else (self.pesos or 0)
+
+    @property
+    def usd_con_signo(self):
+        return -(self.usd or 0) if self.retiro else (self.usd or 0)
 
 
 class CompromisoCierre(db.Model):

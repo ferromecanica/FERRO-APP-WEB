@@ -112,6 +112,11 @@
         </tbody>
       </table>
 
+      {% if c.ahorro %}
+      <p style="margin:8px 0 0"><strong>Ahorro del mes:</strong> {{ c.ahorro | pesos }}
+        <span style="color:#777">(se aparta antes de los salarios y no vuelve el mes siguiente)</span></p>
+      {% endif %}
+
       <h3>6) Salarios</h3>
       <p style="margin:6px 0 4px"><strong>a) Salarios vigentes</strong></p>
       <table class="salarios" style="width:auto">
@@ -128,8 +133,8 @@
       {% for s in socios if s.nota %}<div class="nota">(**) {{ s.nota }}</div>{% endfor %}
 
       <p style="margin:12px 0 4px"><strong>b) Liquidación de haberes</strong></p>
-      <p style="margin:0 0 6px">Disponible para salarios: <strong>{{ (c.resultado - c.colchon) | pesos }}</strong>
-        (R.O. {{ c.resultado | pesos }} − colchón {{ c.colchon | pesos }})</p>
+      <p style="margin:0 0 6px">Disponible para salarios: <strong>{{ (c.resultado - (c.ahorro or 0) - c.colchon) | pesos }}</strong>
+        (R.O. {{ c.resultado | pesos }}{% if c.ahorro %} − ahorro {{ c.ahorro | pesos }}{% endif %} − colchón {{ c.colchon | pesos }})</p>
       {% if historial %}
       {# Un R.O. suelto no dice si el mes fue bueno o flojo: al lado van los anteriores #}
       <p class="historial">R.O. de los meses anteriores:
