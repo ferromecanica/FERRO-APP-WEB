@@ -324,7 +324,7 @@ def ficha(id=None):
                     registrar_movimiento(repuesto, inicial, "Ajuste", detalle="Stock inicial")
             recalcular_precio_venta(repuesto)
             db.session.commit()
-            cual = f"Marca {repuesto.marca or ''} del #{repuesto.codigo}" if repuesto.grupo_id else f"Repuesto #{repuesto.id}"
+            cual = f"Marca {repuesto.etiqueta_marca} del #{repuesto.codigo}" if repuesto.grupo_id else f"Repuesto #{repuesto.id}"
             flash(f"{cual} {'creado' if nuevo else 'guardada' if repuesto.grupo_id else 'guardado'}.", "ok")
             volver_ingreso = request.args.get("volver_ingreso", type=int)
             if volver_ingreso:
@@ -373,7 +373,7 @@ def ajuste(id):
         diferencia = nuevo - repuesto.stock_actual
         registrar_movimiento(repuesto, diferencia, "Ajuste", detalle=motivo)
         db.session.commit()
-        de = f" de {repuesto.marca}" if repuesto.multimarca and repuesto.marca else ""
+        de = f" de {repuesto.etiqueta_marca}" if repuesto.multimarca else ""
         flash(f"Stock{de} ajustado a {nuevo:g} ({'+' if diferencia > 0 else ''}{diferencia:g}).", "ok")
     return redirect(url_for(".ficha", id=id) + "#stock")
 
@@ -388,6 +388,7 @@ def eliminar(id):
         flash("No se puede eliminar: tiene otras marcas colgadas. Borrá primero esas.", "error")
         return redirect(url_for(".ficha", id=id))
     volver_a = repuesto.grupo_id
+    etiqueta = repuesto.etiqueta_marca   # antes de borrarlo: después ya no tiene a sus hermanas
     for foto in repuesto.fotos:
         if foto.drive_id:
             try:
@@ -396,7 +397,7 @@ def eliminar(id):
                 pass  # la foto queda en Drive; el repuesto se borra igual
     db.session.delete(repuesto)
     db.session.commit()
-    flash(f"Marca {repuesto.marca or ''} del #{volver_a} eliminada." if volver_a else f"Repuesto #{id} eliminado.", "ok")
+    flash(f"Marca {etiqueta} del #{volver_a} eliminada." if volver_a else f"Repuesto #{id} eliminado.", "ok")
     return redirect(url_for(".ficha", id=volver_a) + "#variantes" if volver_a else url_for(".lista"))
 
 

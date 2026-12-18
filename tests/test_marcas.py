@@ -53,7 +53,7 @@ with app.app_context():
 b = B(c.get('/stock/7001'))
 assert 'id="variantes"' in b and f'/stock/{sid}' in b and '2 marcas' in b and 'Otros códigos' in b and '7S659A299CB' in b
 b = B(c.get(f'/stock/{sid}'))
-assert 'Es otra marca del' in b and '#7001 · marca SABÓ' in b and f'#{sid}' not in b
+assert 'Es otra marca del' in b and '#7001 · SABÓ' in b and f'#{sid}' not in b
 # en el listado, Sabó va debajo del 1216 aunque se busque solo una de las dos
 for q in ('SABÓ', 'ILLINOIS', '84612J', '7S659A299CB'):
     b = B(c.get(f'/stock/?q={q}'))
@@ -215,5 +215,25 @@ with app.app_context():
 post('/stock/7001/ajuste', {'stock_nuevo': '2', 'motivo': 'conteo'})   # sin elegir: la de la ficha
 with app.app_context():
     assert db.session.get(Repuesto, 7001).stock_actual == 2 and db.session.get(Repuesto, sid).stock_actual == 1
+
+# ── Misma marca de dos proveedores (MAHLE de RSF y MAHLE de Goma): se distinguen por el proveedor ──
+with app.app_context():
+    from app.services.stock import agregar_marca
+    kit = Repuesto(nombre='KIT76 FILTROS MAHLE PRUEBA', marca='MAHLE', nro_parte='KIT76P', proveedor='Gatti Prueba', costo_lista=30000)
+    db.session.add(kit); db.session.flush()
+    goma = agregar_marca(kit, costo_lista=25184.64, marca='MAHLE', nro_parte='KIT76P', proveedor='Maugeri Dos')
+    db.session.commit()
+    kid, gid = kit.id, goma.id
+    assert kit.etiqueta_marca == 'MAHLE · Gatti Prueba' and goma.etiqueta_marca == 'MAHLE · Maugeri Dos'
+    assert db.session.get(Repuesto, sid).etiqueta_marca == 'SABÓ', 'con marcas distintas no hace falta el proveedor'
+b = B(c.get('/stock/?q=KIT76P'))
+assert '<strong>MAHLE · Gatti Prueba</strong>' in b and '<strong>MAHLE · Maugeri Dos</strong>' in b
+b = B(c.get(f'/stock/{kid}'))
+assert 'MAHLE · Maugeri Dos · hay 0' in b and 'MAHLE · Gatti Prueba · hay 0' in b
+assert 'MAHLE · Maugeri Dos' in B(c.get(f'/stock/{gid}'))
+with app.app_context():
+    assert 'MAHLE · Gatti Prueba, MAHLE · Maugeri Dos' in elegir_repuesto(str(kid))[1]
+r = c.post(f'/stock/{gid}/eliminar', follow_redirects=True)
+assert 'Marca MAHLE · Maugeri Dos del' in B(r)
 
 print('OK: varias marcas por código, cada una con su stock')

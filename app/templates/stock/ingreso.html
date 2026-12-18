@@ -66,7 +66,7 @@
         {% for i in ing.items %}
           {% set cambia = ing.editable and i.costo_unitario and i.costo_unitario != i.repuesto.costo_lista %}
           <tr id="item-{{ i.id }}">
-            <td><a href="{{ url_for('stock.ficha', id=i.repuesto_id) }}"><span class="muted">{{ i.repuesto.codigo }}</span> · {{ i.repuesto.nombre_con_marca }}</a>
+            <td><a href="{{ url_for('stock.ficha', id=i.repuesto_id) }}"><span class="muted">{{ i.repuesto.codigo }}</span> · {{ i.repuesto.nombre_interno }}</a>
               <div class="muted small">stock actual {{ i.repuesto.stock_actual | numero(2) | replace(',00', '') }}</div></td>
             <td class="num">{{ i.cantidad | numero(2) | replace(',00', '') }}</td>
             <td class="num">{{ i.costo_unitario | pesos(2) }}</td>

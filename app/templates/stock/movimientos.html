@@ -34,7 +34,7 @@
       <tr>
         <td class="izq" style="white-space:nowrap">{{ m.fecha | fecha('%d/%m/%Y') }}
           <div class="muted small">{{ m.fecha | fecha('%H:%M') }}</div></td>
-        <td class="izq destacado"><a href="{{ url_for('stock.ficha', id=m.repuesto_id) }}">{{ m.repuesto.nombre_con_marca | truncate(50) }}</a>
+        <td class="izq destacado"><a href="{{ url_for('stock.ficha', id=m.repuesto_id) }}">{{ m.repuesto.nombre_interno | truncate(50) }}</a>
           {% if m.repuesto.nro_parte %}<div class="muted small">{{ m.repuesto.nro_parte }}</div>{% endif %}</td>
         {% if tipo != 'Ajuste' %}<td class="izq"><span class="badge">{{ m.tipo }}</span></td>{% endif %}
         <td class="izq" style="white-space:normal">{{ m.detalle }}

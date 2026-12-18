@@ -28,7 +28,7 @@
   <td class="izq envuelve t-que" data-titulo="Qué">
     <span class="cuantos">{{ p.cantidad | numero(2) | replace(',00', '') }} ×</span>
     {% if p.repuesto %}
-      <a href="{{ url_for('stock.ficha', id=p.repuesto_id) }}"><span class="muted">{{ p.repuesto.codigo }}</span> · {{ p.repuesto.nombre_con_marca }}</a>
+      <a href="{{ url_for('stock.ficha', id=p.repuesto_id) }}"><span class="muted">{{ p.repuesto.codigo }}</span> · {{ p.repuesto.nombre_interno }}</a>
       <div class="muted small">del stock · quedan {{ p.repuesto.stock_actual | numero(2) | replace(',00', '') }}
         {%- if p.repuesto.precio_costo %} · costo {{ p.repuesto.precio_costo | pesos }} c/u{% endif %}</div>
     {% else %}

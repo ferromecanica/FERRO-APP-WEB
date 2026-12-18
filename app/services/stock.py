@@ -399,7 +399,7 @@ def elegir_repuesto(texto, marca=None):
             return None, "Esa marca no es de ese repuesto: elegila de nuevo."
         return repuesto, None
     if por_codigo is not None and por_codigo.grupo_id is None and por_codigo.variantes:
-        marcas = ", ".join(m.marca or m.proveedor or "sin marca" for m in por_codigo.familia)
+        marcas = ", ".join(m.etiqueta_marca for m in por_codigo.familia)
         return None, f"«{por_codigo.nombre}» tiene varias marcas ({marcas}): elegí cuál."
     return repuesto, None
 

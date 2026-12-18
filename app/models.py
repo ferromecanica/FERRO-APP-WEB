@@ -702,6 +702,25 @@ class Repuesto(TimestampMixin, db.Model):
         return self.controla_stock and self.stock_codigo <= (self.principal.stock_minimo or 0)
 
     @property
+    def etiqueta_marca(self):
+        """Cómo se nombra esta marca dentro de su código: la marca, y si otra del mismo código
+        es de la misma marca (MAHLE de RSF y MAHLE de Goma2000), también el proveedor."""
+        marca = self.marca or "sin marca"
+        if self.multimarca:
+            igual = [m for m in self.familia if m.id != self.id and (m.marca or "").lower() == (self.marca or "").lower()]
+            if igual:
+                return f"{marca} · {self.proveedor or 'sin proveedor'}"
+        return marca
+
+    @property
+    def nombre_interno(self):
+        """El nombre con la marca y, si hace falta para distinguirla, el proveedor (pantallas internas)."""
+        if self.multimarca:
+            return f"{self.nombre} · {self.etiqueta_marca}" if self.etiqueta_marca != self.marca or \
+                (self.marca and self.marca.lower() not in (self.nombre or "").lower()) else self.nombre
+        return self.nombre
+
+    @property
     def nombre_con_marca(self):
         """El nombre, con la marca al final si el código tiene varias y el nombre no la dice."""
         if self.multimarca and self.marca and self.marca.lower() not in (self.nombre or "").lower():

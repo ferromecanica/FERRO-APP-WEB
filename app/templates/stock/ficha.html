@@ -8,16 +8,16 @@
 {% set f = request.form %}
 {% macro v(campo, valor) -%}{{ f.get(campo, valor if valor is not none else '') }}{%- endmacro %}
 <div class="page-head">
-  <div><div class="eyebrow">Stock{% if r.id %} · #{{ r.codigo }}{% if r.grupo_id %} · marca {{ r.marca or '' }}{% endif %}{% endif %}</div>
-    <h1 style="max-width:900px">{{ r.nombre_con_marca if r.id else 'Nuevo repuesto' }}</h1></div>
+  <div><div class="eyebrow">Stock{% if r.id %} · #{{ r.codigo }}{% if r.multimarca %} · {{ r.etiqueta_marca }}{% endif %}{% endif %}</div>
+    <h1 style="max-width:900px">{{ r.nombre_interno if r.id else 'Nuevo repuesto' }}</h1></div>
   <div class="actions">
     {# Vuelve al listado como estaba: con la búsqueda y los filtros puestos #}
     <a class="btn" href="{{ volver }}"><i class="fa-solid fa-arrow-left"></i> Volver al listado</a>
     {% if r.id and r.multimarca and not r.grupo_id %}<span class="stock-grande {{ 'stock-cero' if r.stock_codigo <= 0 else ('stock-bajo' if r.bajo_stock_codigo else '') }}"
-      title="{% for m in r.familia %}{{ m.marca or 'sin marca' }}: {{ m.stock_actual | numero(2) | replace(',00', '') }}{{ ' · ' if not loop.last }}{% endfor %}">
+      title="{% for m in r.familia %}{{ m.etiqueta_marca }}: {{ m.stock_actual | numero(2) | replace(',00', '') }}{{ ' · ' if not loop.last }}{% endfor %}">
       Stock: {{ r.stock_codigo | numero(2) | replace(',00', '') }} <small>entre {{ r.familia | length }} marcas</small></span>
     {% elif r.id %}<span class="stock-grande {{ 'stock-cero' if r.stock_actual <= 0 else ('stock-bajo' if r.bajo_stock else '') }}">
-      Stock{{ (' ' ~ r.marca) if r.grupo_id and r.marca }}: {{ r.stock_actual | numero(2) | replace(',00', '') }}</span>{% endif %}
+      Stock{{ (' ' ~ r.etiqueta_marca) if r.grupo_id }}: {{ r.stock_actual | numero(2) | replace(',00', '') }}</span>{% endif %}
   </div>
 </div>
 {% include "stock/_tabs.html" %}
@@ -216,7 +216,7 @@
       <div class="card-body stack-form">
         {% if r.multimarca %}
         <div><label>¿De qué marca?</label>
-          <select name="marca" id="ajuste-marca">{% for m in r.familia %}<option value="{{ m.id }}" data-stock="{{ m.stock_actual | numero(2) | replace(',00', '') }}" {{ 'selected' if m.id == r.id }}>{{ m.marca or 'sin marca' }} · hay {{ m.stock_actual | numero(2) | replace(',00', '') }}</option>{% endfor %}</select></div>
+          <select name="marca" id="ajuste-marca">{% for m in r.familia %}<option value="{{ m.id }}" data-stock="{{ m.stock_actual | numero(2) | replace(',00', '') }}" {{ 'selected' if m.id == r.id }}>{{ m.etiqueta_marca }} · hay {{ m.stock_actual | numero(2) | replace(',00', '') }}</option>{% endfor %}</select></div>
         {% endif %}
         <div><label>Cantidad real en el taller</label><input name="stock_nuevo" id="ajuste-cantidad" inputmode="decimal" placeholder="{{ r.stock_actual | numero(2) | replace(',00', '') }}" required></div>
         {% if r.multimarca %}<script>
@@ -233,7 +233,7 @@
       {% if usado %}
         <p class="muted small" style="margin:0"><i class="fa-solid fa-lock"></i> No se puede eliminar: tiene movimientos u operaciones.</p>
       {% else %}
-        <form method="post" action="{{ url_for('stock.eliminar', id=r.id) }}" data-confirmar="{{ ('¿Eliminar la marca ' ~ (r.marca or '') ~ ' del #' ~ r.codigo ~ '?') if r.grupo_id else ('¿Eliminar el repuesto #' ~ r.id ~ '?') }}" data-confirmar-detalle="{{ r.nombre_con_marca }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
+        <form method="post" action="{{ url_for('stock.eliminar', id=r.id) }}" data-confirmar="{{ ('¿Eliminar la marca ' ~ r.etiqueta_marca ~ ' del #' ~ r.codigo ~ '?') if r.grupo_id else ('¿Eliminar el repuesto #' ~ r.id ~ '?') }}" data-confirmar-detalle="{{ r.nombre_con_marca }}" data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i> Eliminar repuesto</button>
         </form>

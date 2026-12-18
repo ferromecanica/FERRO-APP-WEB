@@ -18,7 +18,7 @@
     {% for p in pendientes %}
       <tr>
         <td class="izq envuelve"><strong>{{ p.cantidad | numero(2) | replace(',00', '') }} ×</strong>
-          {% if p.repuesto %}<span class="muted">{{ p.repuesto.codigo }}</span> · {{ p.repuesto.nombre_con_marca }}
+          {% if p.repuesto %}<span class="muted">{{ p.repuesto.codigo }}</span> · {{ p.repuesto.nombre_interno }}
           <div class="muted small">del stock · quedan {{ p.repuesto.stock_actual | numero(2) | replace(',00', '') }}</div>
           {% else %}{{ p.texto }}<div class="muted small">a mano</div>{% endif %}</td>
         <td class="izq envuelve">{{- p.nota or '' -}}</td>
