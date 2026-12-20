@@ -26,9 +26,9 @@
     <div class="kpi-foot">{{ cant_ventas }} venta{{ 's' if cant_ventas != 1 }}</div>
   </div>
   <div class="card kpi">
-    <div class="kpi-label"><i class="fa-solid fa-arrow-trend-up"></i> Ganancia neta del mes</div>
+    <div class="kpi-label"><i class="fa-solid fa-arrow-trend-up"></i> Ganancia de ventas</div>
     <div class="kpi-value">{{ ganancia | pesos }}</div>
-    <div class="kpi-foot">ventas menos costo de repuestos</div>
+    <div class="kpi-foot">cobrado menos repuestos, sin los gastos del taller</div>
   </div>
   <a class="card kpi kpi-link" href="{{ url_for('ot.lista', estado='por_cobrar') }}">
     <div class="kpi-label"><i class="fa-solid fa-hourglass-half"></i> Por cobrar</div>
