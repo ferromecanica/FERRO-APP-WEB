@@ -62,15 +62,29 @@ with app.app_context():
 b = B(c.get(f'/administracion/cierres/{SIGUIENTE}'))
 assert 'name="ahorro" id="ahorro"' in b and 'value="160.000' in b.split('name="ahorro" id="ahorro"')[1][:200]
 
-# ── La pantalla de Ahorro, y pasarlo a dólares con solo la cotización ──
+# ── La pantalla de Ahorro y «Comprar dólares»: una parte, con pesos y cotización ──
 b = B(c.get('/administracion/ahorro'))
-assert 'Ahorro' in b and '$ 160.000' in b and 'Pasé a dólares' in b
-post(f'/administracion/ahorro/{aid}/editar', {'cotizacion': '1.600', 'destino': 'Banco (dólares)'})
+assert '$ 160.000' in b and 'Comprar dólares' in b and 'hay $ 160.000 en pesos' in b and 'Pasé a dólares' not in b
+b = post('/administracion/ahorro/comprar', {'fecha': '2026-11-03', 'pesos': '100.000', 'cotizacion': '1.250',
+                                           'destino': 'Banco (dólares)'})
+assert 'Compra anotada: USD 80,00 a $1.250,00' in b, b[:2000]
+# con dólares y cotización también, y no deja usar más pesos de los que hay
+b = post('/administracion/ahorro/comprar', {'usd': '40', 'cotizacion': '1.500'})
+assert 'Compra anotada: USD 40,00' in b
+assert 'No alcanza' in post('/administracion/ahorro/comprar', {'pesos': '1.000', 'cotizacion': '1.500'})
+assert 'dos de estos tres' in post('/administracion/ahorro/comprar', {'pesos': '1.000'})
 with app.app_context():
-    a = db.session.get(MovimientoAhorro, aid)
-    assert (a.usd, a.cotizacion, a.destino) == (100, 1600, 'Banco (dólares)')
+    from app.contable import _saldos_ahorro
+    assert _saldos_ahorro() == {'total_pesos': 160000, 'en_dolares': 120, 'en_pesos': 0}, _saldos_ahorro()
+    compras = MovimientoAhorro.query.filter_by(tipo='Compra').order_by(MovimientoAhorro.id).all()
+    assert [(x.pesos, x.usd, x.cotizacion) for x in compras] == [(100000, 80, 1250), (60000, 40, 1500)]
+    cid = compras[1].id
 b = B(c.get('/administracion/ahorro'))
-assert 'USD 100,00' in b and 'Banco (dólares)' in b
+assert '+USD 80,00' in b and 'Compra de dólares' in b and 'Banco (dólares)' in b
+# una compra mal cargada se borra y la plata vuelve a pesos
+post(f'/administracion/ahorro/{cid}/eliminar')
+with app.app_context():
+    assert _saldos_ahorro() == {'total_pesos': 160000, 'en_dolares': 80, 'en_pesos': 60000}
 
 # ── Usarlo: entra al mes como plata que no es venta (igual que el colchón) ──
 b = post('/administracion/ahorro/retiro', {'fecha': '2026-11-05', 'mes': SIGUIENTE, 'usd': '50', 'cotizacion': '1.700',
@@ -82,8 +96,10 @@ with app.app_context():
     assert (r.pesos, r.usd) == (85000, 50) and r.movimiento.tipo == 'Colchón' and r.movimiento.mes_imputacion == SIGUIENTE
     cierre = CierreMensual.query.filter_by(mes=MES).one()
     assert calculo.numeros_del_mes(SIGUIENTE)['colchon_entrante'] == cierre.colchon + 85000
-    total_usd = sum(m.usd_con_signo for m in MovimientoAhorro.query.all())
-    assert total_usd == 50
+    assert _saldos_ahorro() == {'total_pesos': 75000, 'en_dolares': 30, 'en_pesos': 60000}, _saldos_ahorro()
+# no se puede sacar más de lo que hay
+assert 'No alcanza' in post('/administracion/ahorro/retiro', {'mes': SIGUIENTE, 'usd': '31', 'cotizacion': '1.700'})
+assert 'No alcanza' in post('/administracion/ahorro/retiro', {'mes': SIGUIENTE, 'pesos': '60.001'})
 # a un mes cerrado no se puede
 assert 'ya está cerrado' in post('/administracion/ahorro/retiro', {'mes': MES, 'pesos': '1.000'})
 # un aporte no se borra desde acá (es del cierre); el retiro sí, con lo que había entrado
@@ -93,7 +109,12 @@ with app.app_context():
     assert not MovimientoAhorro.query.filter_by(tipo='Retiro').count()
     assert not MovimientoContable.query.filter_by(clasificacion='Retiro de ahorro').count()
 
-# ── Reabrir el mes se lleva el aporte y la salida ──
+# ── Reabrir el mes se lleva el aporte y la salida, pero no si ya se compraron dólares con él ──
+assert 'ya se compraron dólares' in post(f'/administracion/cierres/{MES}', {'accion': 'reabrir'})
+with app.app_context():
+    assert CierreMensual.query.filter_by(mes=MES).one().cerrado
+    compra = MovimientoAhorro.query.filter_by(tipo='Compra').one().id
+post(f'/administracion/ahorro/{compra}/eliminar')
 post(f'/administracion/cierres/{MES}', {'accion': 'reabrir'})
 with app.app_context():
     assert not MovimientoAhorro.query.count() and not MovimientoContable.query.filter_by(tipo='Ahorro').count()

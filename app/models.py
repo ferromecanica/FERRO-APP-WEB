@@ -973,9 +973,11 @@ class MovimientoAhorro(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     fecha = db.Column(db.Date, nullable=False, index=True)
-    tipo = db.Column(db.String(10), default="Aporte", nullable=False)  # Aporte | Retiro
-    pesos = db.Column(db.Float, default=0, nullable=False)   # lo que salió (o volvió) en pesos
-    usd = db.Column(db.Float)                                 # si se pasó a dólares: cuántos
+    # Aporte: lo que se aparta en un cierre. Compra: pesos ahorrados que se pasan a dólares.
+    # Retiro: lo que se saca para usar (en pesos, o dólares vendidos).
+    tipo = db.Column(db.String(10), default="Aporte", nullable=False)  # Aporte | Compra | Retiro
+    pesos = db.Column(db.Float, default=0, nullable=False)   # lo que salió, se usó o volvió, en pesos
+    usd = db.Column(db.Float)                                 # dólares comprados (o vendidos en un retiro)
     cotizacion = db.Column(db.Float)                          # a cuánto se compraron (o vendieron)
     destino = db.Column(db.String(60))                        # dónde quedó: banco, billetera…
     notas = db.Column(db.String(300))
@@ -990,11 +992,27 @@ class MovimientoAhorro(db.Model):
         return self.tipo == "Retiro"
 
     @property
+    def compra(self):
+        return self.tipo == "Compra"
+
+    @property
     def en_dolares(self):
         return bool(self.usd)
 
     @property
     def pesos_con_signo(self):
+        """Cuánto suma o resta a lo ahorrado (medido en pesos). Una compra no cambia lo ahorrado: lo cambia de moneda."""
+        if self.compra:
+            return 0
+        return -(self.pesos or 0) if self.retiro else (self.pesos or 0)
+
+    @property
+    def efecto_pesos(self):
+        """Cuánto suma o resta a lo que sigue en pesos."""
+        if self.compra:
+            return -(self.pesos or 0)
+        if self.usd:   # aporte que ya entró en dólares, o retiro de dólares vendidos
+            return 0
         return -(self.pesos or 0) if self.retiro else (self.pesos or 0)
 
     @property

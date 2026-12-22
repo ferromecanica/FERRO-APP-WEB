@@ -393,36 +393,54 @@ def capital_eliminar(id):
 # ─────────────────────────────────── Ahorro ─────────────────────────────────
 
 
+def _saldos_ahorro(movs=None):
+    movs = MovimientoAhorro.query.all() if movs is None else movs
+    return {"total_pesos": round(sum(m.pesos_con_signo for m in movs), 2),
+            "en_dolares": round(sum(m.usd_con_signo for m in movs), 2),
+            "en_pesos": round(sum(m.efecto_pesos for m in movs), 2)}
+
+
 @bp.route("/ahorro")
 def ahorro():
-    """Lo apartado en los cierres (y lo que se sacó), en pesos y en dólares."""
+    """Lo apartado en los cierres, lo pasado a dólares y lo que se sacó."""
     movs = MovimientoAhorro.query.order_by(MovimientoAhorro.fecha.desc(), MovimientoAhorro.id.desc()).all()
-    return render_template(
-        "contable/ahorro.html", movs=movs, hoy=date.today(), mes_actual=MovimientoContable.mes_de(date.today()),
-        total_pesos=sum(m.pesos_con_signo for m in movs),
-        en_dolares=sum(m.usd_con_signo for m in movs),
-        en_pesos=sum(m.pesos_con_signo for m in movs if not m.en_dolares))
+    return render_template("contable/ahorro.html", movs=movs, hoy=date.today(),
+                           mes_actual=MovimientoContable.mes_de(date.today()), **_saldos_ahorro(movs))
 
 
-@bp.route("/ahorro/<int:id>/editar", methods=["POST"])
-def ahorro_editar(id):
-    """Anotar que se pasó a dólares (cuántos y a qué cotización) y dónde quedó."""
-    mov = db.get_or_404(MovimientoAhorro, id)
-    usd = numero_ar(request.form.get("usd"))
-    cotizacion = numero_ar(request.form.get("cotizacion"))
-    if usd is None and cotizacion:
-        usd = round(mov.pesos / cotizacion, 2)  # con la cotización alcanza: los dólares salen solos
-    if usd and not cotizacion:
-        cotizacion = round(mov.pesos / usd, 2)
-    if (usd is not None and usd < 0) or (cotizacion is not None and cotizacion <= 0):
-        flash("Revisá los dólares y la cotización.", "error")
-        return redirect(url_for(".ahorro"))
-    mov.usd, mov.cotizacion = (usd or None), (cotizacion if usd else None)
-    mov.destino = request.form.get("destino", "").strip()[:60] or None
-    mov.notas = request.form.get("notas", "").strip()[:300] or mov.notas
-    db.session.commit()
-    flash("Ahorro actualizado: " + (f"USD {mov.usd:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-                                     if mov.usd else "queda en pesos") + ".", "ok")
+def _tres_datos(pesos, usd, cotizacion):
+    """Con dos de los tres (pesos, dólares, cotización) sale el que falta. Devuelve los tres o None."""
+    if pesos and cotizacion and not usd:
+        usd = round(pesos / cotizacion, 2)
+    elif usd and cotizacion and not pesos:
+        pesos = round(usd * cotizacion, 2)
+    elif pesos and usd and not cotizacion:
+        cotizacion = round(pesos / usd, 2)
+    if not (pesos and usd and cotizacion) or min(pesos, usd, cotizacion) <= 0:
+        return None
+    return pesos, usd, cotizacion
+
+
+@bp.route("/ahorro/comprar", methods=["POST"])
+def ahorro_comprar():
+    """Pasar pesos ahorrados a dólares: cuántos pesos y a qué cotización (o cuántos dólares)."""
+    datos = _tres_datos(numero_ar(request.form.get("pesos")), numero_ar(request.form.get("usd")),
+                        numero_ar(request.form.get("cotizacion")))
+    disponible = _saldos_ahorro()["en_pesos"]
+    if datos is None:
+        flash("Poné dos de estos tres: los pesos que usaste, los dólares que compraste o la cotización.", "error")
+    elif datos[0] > disponible + 0.5:
+        miles = lambda n: f"{n:,.0f}".replace(",", ".")
+        flash(f"No alcanza: en el ahorro hay ${miles(disponible)} en pesos y querés usar ${miles(datos[0])}.", "error")
+    else:
+        pesos, usd, cotizacion = datos
+        db.session.add(MovimientoAhorro(
+            fecha=_fecha("fecha", date.today()), tipo="Compra", pesos=pesos, usd=usd, cotizacion=cotizacion,
+            destino=request.form.get("destino", "").strip()[:60] or None,
+            notas=request.form.get("notas", "").strip()[:300] or None))
+        db.session.commit()
+        a = lambda n, d=2: f"{n:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        flash(f"Compra anotada: USD {a(usd)} a ${a(cotizacion)} (${a(pesos, 0)} en pesos).", "ok")
     return redirect(url_for(".ahorro"))
 
 
@@ -435,8 +453,13 @@ def ahorro_retiro():
     if not pesos and usd and cotizacion:
         pesos = round(usd * cotizacion, 2)
     mes = request.form.get("mes") or MovimientoContable.mes_de(date.today())
+    saldos = _saldos_ahorro()
     if not pesos or pesos <= 0:
         flash("Poné cuánto se saca, en pesos (o los dólares y la cotización a la que se vendieron).", "error")
+    elif usd and usd > saldos["en_dolares"] + 0.005:
+        flash(f"No alcanza: en el ahorro hay USD {saldos['en_dolares']:,.2f}.".replace(",", "X").replace(".", ",").replace("X", "."), "error")
+    elif not usd and pesos > saldos["en_pesos"] + 0.5:
+        flash(f"No alcanza: en el ahorro hay ${saldos['en_pesos']:,.0f} en pesos.".replace(",", "."), "error")
     elif _mes_cerrado(mes):
         flash(f"{mes_lindo(mes)} ya está cerrado: el retiro tiene que entrar en un mes abierto.", "error")
     else:
@@ -456,9 +479,13 @@ def ahorro_retiro():
 
 @bp.route("/ahorro/<int:id>/eliminar", methods=["POST"])
 def ahorro_eliminar(id):
-    """Solo los retiros: un aporte es parte de su cierre (se borra reabriendo ese mes)."""
+    """Retiros y compras de dólares. Un aporte es parte de su cierre (se borra reabriendo ese mes)."""
     mov = db.get_or_404(MovimientoAhorro, id)
-    if not mov.retiro:
+    if mov.compra:
+        db.session.delete(mov)
+        db.session.commit()
+        flash("Compra de dólares eliminada.", "ok")
+    elif not mov.retiro:
         flash("Ese aporte salió de un cierre: para sacarlo, reabrí ese mes.", "error")
     elif mov.movimiento is not None and _mes_cerrado(mov.movimiento.mes_imputacion):
         flash("El mes al que entró ese retiro ya está cerrado.", "error")
@@ -497,6 +524,12 @@ def cierre(mes):
     if request.method == "POST":
         accion = request.form.get("accion")
         if accion == "reabrir" and guardado is not None:
+            # Si con el ahorro de este mes ya se compraron dólares, sacar el aporte dejaría pesos en negativo
+            aportado = sum(m.efecto_pesos for m in guardado.ahorros)
+            if aportado and _saldos_ahorro()["en_pesos"] - aportado < -0.5:
+                flash("No se puede reabrir: con el ahorro de este mes ya se compraron dólares. "
+                      "Borrá primero esa compra en Administración → Ahorro.", "error")
+                return redirect(url_for(".cierre", mes=mes))
             calculo.limpiar_generado(guardado)
             db.session.delete(guardado)
             db.session.commit()

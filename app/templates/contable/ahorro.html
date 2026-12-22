@@ -13,10 +13,10 @@
     <div class="kpi-foot">lo que salió de los cierres, menos lo que se sacó</div></div>
   <div class="card kpi"><div class="kpi-label"><i class="fa-solid fa-dollar-sign"></i> En dólares</div>
     <div class="kpi-value">USD {{ en_dolares | numero(2) }}</div>
-    <div class="kpi-foot">lo que ya se pasó a dólares</div></div>
+    <div class="kpi-foot">lo que ya se compró</div></div>
   <div class="card kpi"><div class="kpi-label"><i class="fa-solid fa-wallet"></i> Todavía en pesos</div>
     <div class="kpi-value">{{ en_pesos | pesos }}</div>
-    <div class="kpi-foot">sin pasar a dólares</div></div>
+    <div class="kpi-foot">disponible para comprar dólares</div></div>
 </div>
 
 <div class="grid grid-3-1">
@@ -29,44 +29,62 @@
         <th class="num">Dólares</th><th class="izq">Dónde</th><th></th></tr></thead>
       <tbody>
       {% for m in movs %}
-        <tr id="ahorro-{{ m.id }}">
+        <tr>
           <td class="centro fecha-chica" data-titulo="Fecha">{{ m.fecha | fecha }}</td>
-          <td class="izq" data-titulo="Qué">{{ 'Retiro' if m.retiro else 'Aporte' }}
+          <td class="izq" data-titulo="Qué">{{ 'Compra de dólares' if m.compra else ('Retiro' if m.retiro else 'Aporte') }}
             {% if m.notas %}<div class="muted small">{{ m.notas }}</div>{% endif %}</td>
-          <td class="num" data-titulo="Pesos" style="color:{{ 'var(--danger)' if m.retiro else 'inherit' }}">{{ m.pesos_con_signo | pesos }}</td>
-          <td class="num" data-titulo="Dólares">{% if m.usd %}USD {{ m.usd_con_signo | numero(2) }}
-            <div class="muted small">a {{ m.cotizacion | pesos(2) }}</div>{% else %}<span class="muted">en pesos</span>{% endif %}</td>
+          <td class="num" data-titulo="Pesos" style="color:{{ 'var(--danger)' if m.efecto_pesos < 0 or m.retiro else 'inherit' }}">
+            {% if m.compra %}{{ (-m.pesos) | pesos }}{% else %}{{ m.pesos_con_signo | pesos }}{% endif %}</td>
+          <td class="num" data-titulo="Dólares">{% if m.usd %}<span style="color:{{ 'var(--danger)' if m.retiro else 'var(--ok)' }}">{{ '−' if m.retiro else '+' }}USD {{ m.usd | numero(2) }}</span>
+            <div class="muted small">a {{ m.cotizacion | pesos(2) }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
           <td class="izq" data-titulo="Dónde">{{ m.destino or '—' }}</td>
           <td class="num">
-            {% if m.retiro %}
+            {% if m.compra or m.retiro %}
             <form method="post" action="{{ url_for('contable.ahorro_eliminar', id=m.id) }}" style="display:inline"
-                  data-confirmar="¿Eliminar este retiro?" data-confirmar-detalle="{{ m.pesos | pesos }} · se borra también lo que entró al mes"
+                  data-confirmar="¿Eliminar {{ 'esta compra de dólares' if m.compra else 'este retiro' }}?"
+                  data-confirmar-detalle="{{ m.pesos | pesos }}{{ (' · USD ' ~ (m.usd | numero(2))) if m.usd else '' }}{{ '' if m.compra else ' · se borra también lo que entró al mes' }}"
                   data-confirmar-boton="Eliminar" data-confirmar-tono="peligro">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn-icon" title="Eliminar"><i class="fa-solid fa-trash"></i></button></form>
-            {% else %}
-            <button type="button" class="btn btn-sm" title="Anotar los dólares que se compraron y dónde quedó"
-                    onclick="document.getElementById('editar-{{ m.id }}').hidden = !document.getElementById('editar-{{ m.id }}').hidden">
-              <i class="fa-solid fa-dollar-sign"></i> {{ 'Editar' if m.usd or m.destino else 'Pasé a dólares' }}</button>
             {% endif %}
           </td>
         </tr>
-        {% if not m.retiro %}
-        <tr id="editar-{{ m.id }}" hidden><td colspan="6">
-          <form method="post" action="{{ url_for('contable.ahorro_editar', id=m.id) }}" class="fila" style="align-items:flex-end">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="c-plata"><label>Dólares comprados</label><input name="usd" inputmode="decimal" value="{{ m.usd | numero(2) if m.usd else '' }}" placeholder="USD"></div>
-            <div class="c-plata"><label>Cotización</label><input name="cotizacion" inputmode="decimal" class="plata" value="{{ m.cotizacion | numero(2) if m.cotizacion else '' }}" placeholder="$"></div>
-            <div style="flex:1;min-width:160px"><label>Dónde quedó</label><input name="destino" list="destinos" value="{{ m.destino or '' }}" placeholder="Ej.: banco en dólares, Mercado Pago"></div>
-            <div class="c-btn"><button class="btn btn-primary"><i class="fa-solid fa-check"></i> Guardar</button></div>
-            <div class="muted small" style="flex-basis:100%">Con poner uno de los dos (dólares o cotización) alcanza: el otro sale de los {{ m.pesos | pesos }}. Si queda en pesos, dejá los dos vacíos y anotá dónde quedó.</div>
-          </form></td></tr>
-        {% endif %}
       {% endfor %}
       </tbody>
     </table></div>
-    {% else %}{{ vacio('fa-sack-dollar', 'Todavía no hay ahorro. Se aparta en el cierre del mes, en «Ahorro del mes».') }}{% endif %}
+    {% else %}{{ vacio('fa-sack-dollar', 'Todavía no hay ahorro. Se aparta al cerrar un mes, en «Ahorro del mes» del cierre. Después, con «Comprar dólares», pasás pesos a dólares.') }}{% endif %}
   </div>
+
+  <div class="stack">
+  <form class="card" method="post" action="{{ url_for('contable.ahorro_comprar') }}" id="comprar-dolares">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="card-head seccion"><h2><i class="fa-solid fa-dollar-sign"></i> Comprar dólares</h2>
+      <span class="muted small">hay {{ en_pesos | pesos }} en pesos</span></div>
+    <div class="card-body stack-form">
+      <div><label>Fecha</label><input type="date" name="fecha" value="{{ hoy.isoformat() }}"></div>
+      <div class="form-grid" style="gap:10px">
+        <div><label>Pesos que usaste</label><input name="pesos" id="compra-pesos" inputmode="decimal" class="plata" placeholder="$"></div>
+        <div><label>Cotización</label><input name="cotizacion" id="compra-cotizacion" inputmode="decimal" class="plata" placeholder="$ por dólar"></div>
+      </div>
+      <div><label>Dólares que compraste</label><input name="usd" id="compra-usd" inputmode="decimal" placeholder="Salen solos: pesos ÷ cotización"></div>
+      <div><label>Dónde quedaron</label><input name="destino" list="destinos" value="Banco (dólares)"></div>
+      <div><label>Nota</label><input name="notas" placeholder="Opcional"></div>
+      <button class="btn btn-primary"><i class="fa-solid fa-check"></i> Anotar compra</button>
+      <div class="muted small">Con dos datos alcanza: pesos y cotización, o dólares y cotización.</div>
+    </div>
+  </form>
+  <script>
+    (function () {
+      var pesos = document.getElementById('compra-pesos'), cot = document.getElementById('compra-cotizacion'),
+          usd = document.getElementById('compra-usd');
+      function calcular() {
+        var p = Plata.aNumero(pesos.value), c = Plata.aNumero(cot.value);
+        if (p > 0 && c > 0) usd.value = (p / c).toFixed(2).replace('.', ',');
+      }
+      pesos.addEventListener('input', calcular); cot.addEventListener('input', calcular);
+      document.addEventListener('plata-cambio', calcular);
+    })();
+  </script>
 
   <form class="card" method="post" action="{{ url_for('contable.ahorro_retiro') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -86,6 +104,7 @@
       <button class="btn"><i class="fa-solid fa-check"></i> Anotar retiro</button>
     </div>
   </form>
+  </div>
 </div>
 <datalist id="destinos"><option value="Banco (dólares)"><option value="Mercado Pago"><option value="Billetera virtual"></datalist>
 {% endblock %}
