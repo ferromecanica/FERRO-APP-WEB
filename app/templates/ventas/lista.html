@@ -45,7 +45,10 @@
                 {%- if v.ot.por_cobrar %}, faltan {{ v.ot.saldo | pesos }}{% endif %}
               {%- endif %}
             {%- else %}Mostrador{% endif %} · {{ v.items | length }} ítem{{ 's' if v.items | length != 1 }}</div></td>
-        <td class="izq hide-sm" data-titulo="Pago">{{ v.metodo_pago or '—' }}</td>
+        <td class="izq hide-sm" data-titulo="Pago">{{ v.metodo_pago or '—' }}
+          {%- set acredita = v.acredita_otro_mes %}{% if acredita %}
+          <div class="small" style="color:var(--accent-ink)" title="Para el cierre mensual cuenta en el mes en que entra la plata">
+            acredita el {{ acredita | map('fecha', '%d/%m/%Y') | join(' y el ') }}</div>{% endif %}</td>
         <td class="num" data-titulo="Total"><strong>{{ v.cobrado | pesos }}</strong>
           {% if v.costo_tarjeta %}<div class="muted small">pagó {{ v.bruto_cobrado | pesos }}</div>{% endif %}</td>
         <td class="num hide-sm muted">{{ v.costo_total | pesos }}</td>

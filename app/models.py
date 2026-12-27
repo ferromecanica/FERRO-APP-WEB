@@ -1409,6 +1409,13 @@ class Venta(TimestampMixin, db.Model):
         return (self.bruto_cobrado or self.total) - self.cobrado
 
     @property
+    def acredita_otro_mes(self):
+        """Las fechas en que entra plata de esta venta en un mes distinto al de la venta (tarjeta)."""
+        from .services.cobros import partes_de
+        return sorted({p["fecha"] for p in partes_de(self)
+                       if p["fecha"] and f"{p['fecha']:%Y-%m}" != f"{self.fecha:%Y-%m}"})
+
+    @property
     def detalle(self):
         """Qué se vendió: lo que decía la OT, o los renglones del mostrador."""
         if self.ot is not None and self.ot.detalle:

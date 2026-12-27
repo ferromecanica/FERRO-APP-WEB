@@ -158,4 +158,20 @@ with app.app_context():
     assert d.arancel == 1.53 and d.dias_habiles == 2, (d.arancel, d.dias_habiles)
     assert round(d.descuento, 4) == round(1.53 * 1.21, 4)
 
+# ── En Ventas se ve cuándo entra la plata si es en otro mes (el cierre la cuenta ahí) ──
+with app.app_context():
+    from app.models import VentaItem
+    tarde = Venta(fecha=date(2026, 12, 24), metodo_pago='Crédito 1 pago', neto_acreditado=214676,
+                  bruto_cobrado=220000, fecha_acreditacion=date(2027, 1, 23))
+    tarde.items.append(VentaItem(descripcion='Termostato', cantidad=1, precio_unitario=214676))
+    mismo = Venta(fecha=date(2026, 12, 3), metodo_pago='Débito', neto_acreditado=99000, bruto_cobrado=100000,
+                  fecha_acreditacion=date(2026, 12, 4))
+    mismo.items.append(VentaItem(descripcion='Service', cantidad=1, precio_unitario=100000))
+    db.session.add_all([tarde, mismo]); db.session.commit()
+    assert tarde.acredita_otro_mes == [date(2027, 1, 23)] and mismo.acredita_otro_mes == []
+    tid = tarde.id
+b = B(c.get('/ventas/'))
+i = b.index(f"/ventas/{tid}'")
+assert 'acredita el 23/01/2027' in b[i:i + 2500] and b.count('acredita el 04/12/2026') == 0
+
 print('TARJETAS OK')
