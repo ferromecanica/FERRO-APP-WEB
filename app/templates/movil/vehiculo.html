@@ -11,7 +11,7 @@
 <section class="movil-seccion">
   <dl class="movil-datos">
     {% for nombre, valor in [('Año', v.anio), ('Año del motor', v.anio_motor), ('Color', v.color), ('Tracción', v.traccion),
-                             ('VIN', v.vin), ('ECU', [v.ecu_marca, v.ecu_modelo] | select | join(' '))] if valor %}
+                             ('VIN', v.vin), ('ECU motor', v.ecu_motor), ('ECU GNC', v.ecu_gnc)] if valor %}
     <dt>{{ nombre }}</dt><dd>{{ valor }}</dd>{% endfor %}
     <dt>{{ v.datos_tipo.uso }}</dt><dd>{{ v.kilometraje | uso(v) }}</dd>
   </dl>

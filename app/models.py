@@ -183,8 +183,11 @@ class Vehiculo(TimestampMixin, db.Model):
     anio = db.Column(db.Integer)
     kilometraje = db.Column(db.Integer)
     vin = db.Column(db.String(30))
+    # La ECU del motor y, en los autos a gas, la del equipo de GNC (cada una con sus fotos)
     ecu_marca = db.Column(db.String(40))
     ecu_modelo = db.Column(db.String(60))
+    ecu_gnc_marca = db.Column(db.String(40))
+    ecu_gnc_modelo = db.Column(db.String(60))
     # Solo lanchas
     nombre = db.Column(db.String(60))      # nombre de la embarcación
     casco = db.Column(db.String(80))       # astillero y modelo: Campanili 590
@@ -193,10 +196,24 @@ class Vehiculo(TimestampMixin, db.Model):
 
     cliente = db.relationship("Cliente", back_populates="vehiculos")
     ordenes = db.relationship("OrdenTrabajo", back_populates="vehiculo", order_by="OrdenTrabajo.id.desc()")
+    fotos = db.relationship("FotoVehiculo", back_populates="vehiculo", order_by="FotoVehiculo.id",
+                            cascade="all, delete-orphan")
 
     @property
     def codigo(self):
         return f"VEH-{self.id:03d}"
+
+    @property
+    def ecu_motor(self):
+        return " ".join(x for x in (self.ecu_marca, self.ecu_modelo) if x)
+
+    @property
+    def ecu_gnc(self):
+        return " ".join(x for x in (self.ecu_gnc_marca, self.ecu_gnc_modelo) if x)
+
+    def fotos_de(self, ecu):
+        """Las fotos de la ECU del motor ("motor") o de la del GNC ("gnc")."""
+        return [f for f in self.fotos if f.ecu == ecu]
 
     @property
     def es_lancha(self):
@@ -556,6 +573,36 @@ class FotoRepuesto(db.Model):
     fecha_hora = db.Column(db.DateTime, default=datetime.now)
 
     repuesto = db.relationship("Repuesto", back_populates="fotos")
+
+    @property
+    def miniatura(self):
+        return f"https://drive.google.com/thumbnail?id={self.drive_id}&sz=w600" if self.drive_id else None
+
+    @property
+    def grande(self):
+        return f"https://drive.google.com/thumbnail?id={self.drive_id}&sz=w1600" if self.drive_id else None
+
+    @property
+    def url(self):
+        return f"https://drive.google.com/file/d/{self.drive_id}/view" if self.drive_id else None
+
+
+# Las fotos de un vehículo son de sus ECU: la del motor y la del equipo de GNC
+ECUS_VEHICULO = {"motor": "ECU del motor", "gnc": "ECU del GNC"}
+
+
+class FotoVehiculo(db.Model):
+    """Foto de la ECU de un vehículo, guardada en Drive (subcarpeta Vehiculos de la carpeta de fotos)."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    vehiculo_id = db.Column(db.Integer, db.ForeignKey("vehiculo.id"), nullable=False, index=True)
+    ecu = db.Column(db.String(10), nullable=False)  # "motor" o "gnc"
+    archivo = db.Column(db.String(300), nullable=False)
+    drive_id = db.Column(db.String(100))
+    descripcion = db.Column(db.String(200))
+    fecha_hora = db.Column(db.DateTime, default=datetime.now)
+
+    vehiculo = db.relationship("Vehiculo", back_populates="fotos")
 
     @property
     def miniatura(self):

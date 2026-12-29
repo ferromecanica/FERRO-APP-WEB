@@ -93,7 +93,8 @@ for url in ['/mecanico/', f'/mecanico/?q=P{sufijo}', '/mecanico/?estado=Finaliza
     # ningún enlace ni botón lleva a una pantalla que tiene cerrada
     for destino in re.findall(r'(?:href|action|hx-get|data-url)="(/[^"#?]*)|location=\'(/[^\'?]*)', b):
         destino = destino[0] or destino[1]
-        assert destino.startswith(('/mecanico/', '/static/', '/logout', f'/ot/{oid}/', f'/ot/{vieja_id}/', '/ot/fotos/')), (url, destino)
+        assert destino.startswith(('/mecanico/', '/static/', '/logout', f'/ot/{oid}/', f'/ot/{vieja_id}/', '/ot/fotos/',
+                                     f'/clientes/vehiculos/{vid}/fotos/', '/clientes/vehiculos/fotos/')), (url, destino)
 # al buscar, htmx recibe solo la tabla
 for url in ['/mecanico/', '/mecanico/vehiculos', '/mecanico/clientes', '/mecanico/stock']:
     b = B(mec.get(url, headers={'HX-Request': 'true'}))

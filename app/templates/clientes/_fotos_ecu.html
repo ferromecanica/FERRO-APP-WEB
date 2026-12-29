@@ -1,0 +1,14 @@
+{# Fotos de las ECU del vehículo: la del motor y, en el auto, la del GNC. Variable: vehiculo #}
+{% set ecus = [('motor', 'ECU del motor', vehiculo.ecu_motor)] + ([('gnc', 'ECU del GNC', vehiculo.ecu_gnc)] if vehiculo.tipo == 'Auto' else []) %}
+<div class="card" id="fotos-ecu">
+  <div class="card-head"><h2>Fotos de la ECU</h2><span class="muted small">{{ vehiculo.fotos | length or '' }}</span></div>
+  {% for ecu, titulo, datos in ecus %}
+  <div class="card-body fotos-ecu" {% if not loop.first %}style="border-top:1px solid var(--border)"{% endif %}>
+    <h3 style="margin:0 0 8px">{{ titulo }}{% if datos %} <span class="muted small" style="font-weight:400">· {{ datos }}</span>{% endif %}</h3>
+    {% with grande=False, url_subida=url_for('clientes.vehiculo_foto_subir', id=vehiculo.id, ecu=ecu),
+            placeholder_foto='Descripción (opcional): ej. etiqueta, número de parte, conector' %}{% include "ot/_subir_fotos.html" %}{% endwith %}
+    {% with fotos=vehiculo.fotos_de(ecu), vacio_texto='Todavía no hay fotos.', volver='',
+            editar_ep='clientes.vehiculo_foto_editar', eliminar_ep='clientes.vehiculo_foto_eliminar' %}{% include "ot/_galeria_fotos.html" %}{% endwith %}
+  </div>
+  {% endfor %}
+</div>

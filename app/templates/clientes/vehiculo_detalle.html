@@ -43,6 +43,8 @@
         {% if dias > 30 %}· <strong>≈ {{ ((ultima[1] - primera[1]) / dias * 30) | uso(vehiculo) }} por mes</strong>{% endif %}</p>
     </div>
     {% endif %}
+
+    {% if not vehiculo.es_lancha %}{% include "clientes/_fotos_ecu.html" %}{% endif %}
   </div>
 
   <div class="stack">
@@ -67,7 +69,8 @@
         <dt>Color</dt><dd>{{ vehiculo.color or '—' }}</dd>
         {% if not vehiculo.es_moto %}<dt>Tracción</dt><dd>{{ vehiculo.traccion or '—' }}</dd>{% endif %}
         <dt>VIN</dt><dd style="word-break:break-all">{{ vehiculo.vin or '—' }}</dd>
-        <dt>ECU</dt><dd>{{ ((vehiculo.ecu_marca or '') ~ ' ' ~ (vehiculo.ecu_modelo or '')).strip() or '—' }}</dd>
+        <dt>ECU motor</dt><dd>{{ vehiculo.ecu_motor or '—' }}</dd>
+        {% if vehiculo.tipo == 'Auto' %}<dt>ECU GNC</dt><dd>{{ vehiculo.ecu_gnc or '—' }}</dd>{% endif %}
         {% endif %}
       </dl>
     </div>
@@ -84,4 +87,5 @@
     </div>
   </div>
 </div>
+<script src="{{ url_for('static', filename='js/fotos.js') }}"></script>
 {% endblock %}

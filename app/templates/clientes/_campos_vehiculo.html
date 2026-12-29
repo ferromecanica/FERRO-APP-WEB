@@ -41,7 +41,9 @@
     {% for t in ['', 'Delantera', 'Trasera', '4x4', 'AWD'] %}<option value="{{ t }}" {{ 'selected' if val('traccion') == t }}>{{ t or '—' }}</option>{% endfor %}
   </select></div>
 <div {{ solo('Auto Moto') }} class="full"><label>VIN / Nº de chasis</label><input name="{{ p }}vin" value="{{ val('vin') }}" style="text-transform:uppercase"></div>
-<div {{ solo('Auto Moto') }}><label>ECU marca</label><input name="{{ p }}ecu_marca" value="{{ val('ecu_marca') }}" placeholder="Bosch, Marelli…"></div>
-<div {{ solo('Auto Moto') }}><label>ECU modelo</label><input name="{{ p }}ecu_modelo" value="{{ val('ecu_modelo') }}"></div>
+<div {{ solo('Auto Moto') }}><label>ECU motor marca</label><input name="{{ p }}ecu_marca" value="{{ val('ecu_marca') }}" placeholder="Bosch, Marelli…"></div>
+<div {{ solo('Auto Moto') }}><label>ECU motor modelo</label><input name="{{ p }}ecu_modelo" value="{{ val('ecu_modelo') }}" placeholder="ME7.5, IAW 59F…"></div>
+<div {{ solo('Auto') }}><label>ECU GNC marca</label><input name="{{ p }}ecu_gnc_marca" value="{{ val('ecu_gnc_marca') }}" placeholder="Si tiene equipo de GNC"></div>
+<div {{ solo('Auto') }}><label>ECU GNC modelo</label><input name="{{ p }}ecu_gnc_modelo" value="{{ val('ecu_gnc_modelo') }}"></div>
 {% endif %}
 {% for t, lista in marcas.items() %}<datalist id="{{ p }}marcas-{{ t }}">{% for m in lista %}<option value="{{ m }}">{% endfor %}</datalist>{% endfor %}

@@ -18,6 +18,8 @@ PERMITIDO_MEC = {
     "mecanico.comprar_nuevo",
     # lo que carga en una OT (borrar y corregir queda para Iván y Lucio)
     "ot.tarea_agregar", "ot.horas_agregar", "ot.foto_subir", "ot.foto_editar",
+    # las fotos de las ECU del vehículo (borrarlas también queda para Iván y Lucio)
+    "clientes.vehiculo_foto_subir", "clientes.vehiculo_foto_editar",
 }
 
 

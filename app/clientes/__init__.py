@@ -1,9 +1,13 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
-from flask_login import login_required
+import base64
+import secrets
+from datetime import datetime
+
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
 from sqlalchemy import func, or_
 
 from ..extensions import db, sin_acentos
-from ..models import TIPOS_VEHICULO, Cliente, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
+from ..models import ECUS_VEHICULO, TIPOS_VEHICULO, Cliente, FotoVehiculo, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
 from ..validaciones import (
     CONDICIONES_IVA,
     MARCAS_COMUNES,
@@ -23,7 +27,8 @@ CAMPOS_CLIENTE = ["nombre", "telefono", "email", "direccion", "condicion_iva", "
 # Lo que se carga de cada tipo. Lo que no está en la lista no corresponde (la
 # moto no tiene tracción; la lancha, ni color ni chasis) y queda vacío.
 CAMPOS_VEHICULO = {
-    "Auto": ["marca", "modelo", "motor", "traccion", "color", "vin", "ecu_marca", "ecu_modelo"],
+    "Auto": ["marca", "modelo", "motor", "traccion", "color", "vin", "ecu_marca", "ecu_modelo",
+             "ecu_gnc_marca", "ecu_gnc_modelo"],
     "Moto": ["marca", "modelo", "motor", "color", "vin", "ecu_marca", "ecu_modelo"],
     "Lancha": ["nombre", "casco", "marca", "modelo", "potencia"],
 }
@@ -297,3 +302,62 @@ def vehiculo_eliminar(id):
     db.session.commit()
     flash(f"Vehículo {vehiculo.patente} eliminado.", "ok")
     return redirect(url_for(".detalle", id=cliente_id) if cliente_id else url_for(".vehiculos"))
+
+
+# ──────────────────────────── Fotos de las ECU ──────────────────────────────
+
+
+def _volver_al_vehiculo(vehiculo_id):
+    """Valentino vuelve a su pantalla del vehículo; Iván y Lucio, a la completa."""
+    destino = "mecanico.vehiculo" if current_user.es_mec else ".vehiculo_detalle"
+    return redirect(url_for(destino, id=vehiculo_id) + "#fotos-ecu")
+
+
+@bp.route("/vehiculos/<int:id>/fotos/<ecu>", methods=["POST"])
+def vehiculo_foto_subir(id, ecu):
+    """Recibe una foto ya achicada en el navegador (JPEG) de la ECU del motor o del GNC y la guarda en Drive."""
+    from ..services import drive
+
+    vehiculo = db.get_or_404(Vehiculo, id)
+    if ecu not in ECUS_VEHICULO:
+        return jsonify(ok=False, error="¿De qué ECU es la foto?"), 400
+    archivo = request.files.get("imagen")
+    datos = archivo.read() if archivo else b""
+    if not datos.startswith(b"\xff\xd8"):
+        return jsonify(ok=False, error="La imagen no llegó bien. Probá de nuevo."), 400
+    nombre = f"VEH{vehiculo.id}_ECU-{ecu.upper()}_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}.jpg"
+    try:
+        guardada = drive.llamar("foto", nombre=nombre, contenido=base64.b64encode(datos).decode(), subcarpeta="Vehiculos")
+    except drive.ErrorDrive as e:
+        return jsonify(ok=False, error=str(e)), 502
+    foto = FotoVehiculo(vehiculo=vehiculo, ecu=ecu, archivo=guardada.get("nombre", nombre), drive_id=guardada["id"],
+                        descripcion=request.form.get("descripcion", "").strip()[:200] or None)
+    db.session.add(foto)
+    db.session.commit()
+    return jsonify(ok=True, id=foto.id, miniatura=foto.miniatura)
+
+
+@bp.route("/vehiculos/fotos/<int:fid>/editar", methods=["POST"])
+def vehiculo_foto_editar(fid):
+    foto = db.get_or_404(FotoVehiculo, fid)
+    foto.descripcion = request.form.get("descripcion", "").strip()[:200] or None
+    db.session.commit()
+    return _volver_al_vehiculo(foto.vehiculo_id)
+
+
+@bp.route("/vehiculos/fotos/<int:fid>/eliminar", methods=["POST"])
+def vehiculo_foto_eliminar(fid):
+    from ..services import drive
+
+    foto = db.get_or_404(FotoVehiculo, fid)
+    vehiculo_id = foto.vehiculo_id
+    if foto.drive_id:
+        try:
+            drive.llamar("borrar_foto", id=foto.drive_id)
+        except drive.ErrorDrive as e:
+            flash(f"No pude borrar la foto en Drive: {e}", "error")
+            return _volver_al_vehiculo(vehiculo_id)
+    db.session.delete(foto)
+    db.session.commit()
+    flash("Foto eliminada.", "ok")
+    return _volver_al_vehiculo(vehiculo_id)
