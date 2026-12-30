@@ -9,9 +9,10 @@ from datetime import date, datetime
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from flask_login import login_required
+from sqlalchemy.orm import selectinload
 
 from ..extensions import db
-from ..models import Cliente, CondicionPago, Repuesto, Venta
+from ..models import Cliente, CondicionPago, OrdenTrabajo, Repuesto, Venta, VentaItem
 from ..services import busqueda, cobros, contable
 from ..services.stock import anular_venta, elegir_repuesto, familias_para_elegir, para_elegir, vender_en_mostrador
 from ..validaciones import numero_ar
@@ -28,7 +29,13 @@ def _requiere_login():
 @bp.route("/")
 def lista():
     q = request.args.get("q", "").strip()
-    ventas = Venta.query.order_by(Venta.fecha.desc(), Venta.id.desc()).all()
+    # Todo lo que la lista muestra o busca, traído de una vez (si no, son cientos de consultas)
+    ot = selectinload(Venta.ot)
+    ventas = (Venta.query.options(selectinload(Venta.cliente), selectinload(Venta.pagos),
+                                  selectinload(Venta.items).selectinload(VentaItem.repuesto),
+                                  ot.selectinload(OrdenTrabajo.tareas), ot.selectinload(OrdenTrabajo.vehiculo),
+                                  ot.selectinload(OrdenTrabajo.ventas))
+              .order_by(Venta.fecha.desc(), Venta.id.desc()).all())
     if q:
         # Se busca en todo lo que se ve de la venta (y en lo que se hizo en la OT), como uno escribe
         buscadas = busqueda.palabras(q)
@@ -43,14 +50,20 @@ def lista():
         mes["total"] += v.cobrado
         mes["costo"] += v.costo_total
         mes["ventas"].append(v)
-    # Al buscar, el total de lo encontrado (sin buscar, cada mes ya tiene el suyo)
-    totales = None
+    # Al buscar, el total de lo encontrado arriba; sin buscar, abajo el de cada año
+    totales, anios = None, OrderedDict()
     if q and ventas:
         total, costo = sum(m["total"] for m in meses.values()), sum(m["costo"] for m in meses.values())
         totales = {"total": total, "costo": costo, "ganancia": total - costo}
+    elif not q:
+        for m in meses.values():
+            anio = anios.setdefault(m["fecha"].year, {"anio": m["fecha"].year, "total": 0, "costo": 0, "ventas": 0})
+            anio["total"] += m["total"]
+            anio["costo"] += m["costo"]
+            anio["ventas"] += len(m["ventas"])
     # El mes en curso viene abierto; los anteriores, plegados con su resumen.
     return render_template("ventas/lista.html", meses=meses.values(), cantidad=len(ventas), q=q,
-                           mes_actual=date.today().strftime("%Y-%m"), totales=totales)
+                           mes_actual=date.today().strftime("%Y-%m"), totales=totales, anios=anios.values())
 
 
 def _texto_de_la_venta(v):

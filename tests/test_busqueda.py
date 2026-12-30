@@ -76,4 +76,25 @@ b = B(c.get('/ventas/'))
 assert 'Total de lo encontrado' not in b, 'sin buscar no aparece: cada mes ya tiene su total'
 b = B(c.get('/ventas/', query_string={'q': 'nadaqueverxyz'}))
 assert 'Total de lo encontrado' not in b and 'No hay ventas que coincidan' in b
+
+# ── el buscador reemplaza solo la tabla: si reemplazara toda la página se perdería lo que se está escribiendo ──
+b = B(c.get('/ventas/'))
+buscador = b.split('name="q"')[1].split('>')[0]
+assert 'hx-target="#resultados-ventas"' in buscador and 'hx-select="#resultados-ventas"' in buscador, buscador
+assert 'hx-target="body"' not in buscador
+assert b.count('id="resultados-ventas"') == 1 and 'id="cantidad-ventas"' in b
+
+# ── sin buscar, al pie, el total de cada año ──
+with app.app_context():
+    por_anio = {}
+    for v in Venta.query.all():
+        a = por_anio.setdefault(v.fecha.year, [0, 0, 0])
+        a[0] += v.cobrado; a[1] += v.costo_total; a[2] += 1
+    pesos = app.jinja_env.filters['pesos']
+pie = b.split('<tfoot>')[1].split('</tfoot>')[0]
+assert pie.count('class="total-anio"') == len(por_anio)
+for anio, (total, costo, n) in por_anio.items():
+    fila = pie.split(f'Total {anio}')[1].split('</tr>')[0]
+    assert f'{n} venta' in fila and pesos(total) in fila and pesos(costo) in fila and pesos(total - costo) in fila, (anio, fila)
+assert '<tfoot>' not in B(c.get('/ventas/', query_string={'q': 'service'})), 'al buscar va el total de lo encontrado, no el del año'
 print('BUSQUEDA OK')

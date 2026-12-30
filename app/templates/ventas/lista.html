@@ -4,16 +4,18 @@
 {% block content %}
 <div class="page-head">
   <div><div class="eyebrow">Gestión</div><h1>Ventas</h1>
-    <div class="muted small" style="margin-top:4px">{{ cantidad }} venta{{ 's' if cantidad != 1 }}</div></div>
+    <div class="muted small" style="margin-top:4px" id="cantidad-ventas">{{ cantidad }} venta{{ 's' if cantidad != 1 }}</div></div>
   <div class="actions">
     <div class="search"><i class="fa-solid fa-magnifying-glass"></i>
       <input type="search" name="q" value="{{ q }}" placeholder="Cliente, trabajo, patente, nº de venta u OT…"
              hx-get="{{ url_for('ventas.lista') }}" hx-trigger="input changed delay:250ms, search"
-             hx-target="body" hx-push-url="true"></div>
+             hx-target="#resultados-ventas" hx-select="#resultados-ventas" hx-select-oob="#cantidad-ventas"
+             hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace"></div>
     <a class="btn btn-primary" href="{{ url_for('ventas.mostrador') }}"><i class="fa-solid fa-cash-register"></i> Venta de mostrador</a>
   </div>
 </div>
 
+<div id="resultados-ventas">
 {% if cantidad %}
 <div class="card">
   <div class="table-wrap"><table class="tabla-densa lista-movil">
@@ -64,19 +66,32 @@
       {% endfor %}
     {% endfor %}
     </tbody>
+    {% if anios %}{# sin buscar: el total de cada año, al pie #}
+    <tfoot>
+      {% for a in anios %}
+      <tr class="total-anio">
+        <td colspan="4" class="izq">Total {{ a.anio }} <span class="muted">· {{ a.ventas }} venta{{ 's' if a.ventas != 1 }}</span></td>
+        <td class="num" data-titulo="Total"><strong>{{ a.total | pesos }}</strong></td>
+        <td class="num hide-sm" data-titulo="Costo"><strong>{{ a.costo | pesos }}</strong></td>
+        <td class="num" data-titulo="Ganancia"><strong style="color:var(--ok)">{{ (a.total - a.costo) | pesos }}</strong></td></tr>
+      {% endfor %}
+    </tfoot>
+    {% endif %}
   </table></div>
 </div>
-<script>
-  /* Los meses anteriores arrancan plegados: se abren de a uno. */
-  document.querySelectorAll('tr.banda-mes.plegable').forEach(function (banda) {
-    banda.addEventListener('click', function () {
-      var abierto = banda.classList.toggle('abierto');
-      document.querySelectorAll('tr.fila-mes[data-mes="' + banda.dataset.mes + '"]')
-        .forEach(function (fila) { fila.hidden = !abierto; });
-    });
-  });
-</script>
 {% else %}
 <div class="card">{{ vacio('fa-cash-register', 'No hay ventas' ~ (' que coincidan.' if q else ' registradas todavía.')) }}</div>
 {% endif %}
+</div>
+<script>
+  /* Los meses anteriores arrancan plegados: se abren de a uno. Escucha en el documento
+     porque al buscar la tabla se reemplaza. */
+  document.addEventListener('click', function (e) {
+    var banda = e.target.closest('tr.banda-mes.plegable');
+    if (!banda) return;
+    var abierto = banda.classList.toggle('abierto');
+    document.querySelectorAll('tr.fila-mes[data-mes="' + banda.dataset.mes + '"]')
+      .forEach(function (fila) { fila.hidden = !abierto; });
+  });
+</script>
 {% endblock %}
