@@ -318,6 +318,8 @@ textarea { min-height: 90px; resize: vertical; }
   .lista-movil .recorte-2 { -webkit-line-clamp: 3; display: inline; }
   .lista-movil .fecha-chica { font-size: 1em; color: inherit; }
   .lista-movil tr.banda-mes { background: var(--surface-2); padding: 6px 12px; font-weight: 700; }
+  .lista-movil tr.total-busqueda { background: var(--accent-soft); padding: 8px 12px; font-weight: 700;
+    border-bottom: 2px solid var(--accent); }
   /* Agenda de turnos: la hora arriba y los botones abajo, con lugar para el dedo */
   .lista-movil .hora-turno { font-size: 1.1rem; }
   .lista-movil .acciones-turno { margin-top: 8px; padding-top: 8px !important; border-top: 1px solid var(--border) !important; }
@@ -451,6 +453,10 @@ input:disabled { background: var(--surface-2); color: var(--muted); }
 .banda-mes.plegable:hover > td { background: #ecedf0; }
 .banda-mes .flecha { color: var(--muted); font-size: .8em; width: 12px; transition: transform .12s ease; }
 .banda-mes.abierto .flecha { transform: rotate(90deg); }
+/* Ventas: al buscar, el total de lo encontrado arriba de todo */
+.total-busqueda > td { background: var(--accent-soft); font-weight: 700; font-size: 1.02rem;
+  border-bottom: 2px solid var(--accent); padding-top: 11px; padding-bottom: 11px; }
+.total-busqueda .fa-magnifying-glass { color: var(--accent); margin-right: 4px; }
 
 /* Almanaque de turnos */
 .almanaque { padding: 0 14px 14px; }

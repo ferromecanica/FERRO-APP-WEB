@@ -12,7 +12,7 @@ from flask_login import login_required
 
 from ..extensions import db
 from ..models import Cliente, CondicionPago, Repuesto, Venta
-from ..services import cobros, contable
+from ..services import busqueda, cobros, contable
 from ..services.stock import anular_venta, elegir_repuesto, familias_para_elegir, para_elegir, vender_en_mostrador
 from ..validaciones import numero_ar
 
@@ -28,14 +28,12 @@ def _requiere_login():
 @bp.route("/")
 def lista():
     q = request.args.get("q", "").strip()
-    consulta = Venta.query.outerjoin(Cliente)
+    ventas = Venta.query.order_by(Venta.fecha.desc(), Venta.id.desc()).all()
     if q:
-        like = f"%{q}%"
-        filtros = [Cliente.nombre.ilike(like), Venta.metodo_pago.ilike(like)]
-        if q.isdigit():
-            filtros += [Venta.id == int(q), Venta.ot_id == int(q)]
-        consulta = consulta.filter(db.or_(*filtros))
-    ventas = consulta.order_by(Venta.fecha.desc(), Venta.id.desc()).all()
+        # Se busca en todo lo que se ve de la venta (y en lo que se hizo en la OT), como uno escribe
+        buscadas = busqueda.palabras(q)
+        ventas = [v for v in ventas if (q.isdigit() and int(q) in (v.id, v.ot_id))
+                  or busqueda.coincide(buscadas, _texto_de_la_venta(v))]
 
     meses = OrderedDict()
     for v in ventas:
@@ -45,9 +43,27 @@ def lista():
         mes["total"] += v.cobrado
         mes["costo"] += v.costo_total
         mes["ventas"].append(v)
+    # Al buscar, el total de lo encontrado (sin buscar, cada mes ya tiene el suyo)
+    totales = None
+    if q and ventas:
+        total, costo = sum(m["total"] for m in meses.values()), sum(m["costo"] for m in meses.values())
+        totales = {"total": total, "costo": costo, "ganancia": total - costo}
     # El mes en curso viene abierto; los anteriores, plegados con su resumen.
     return render_template("ventas/lista.html", meses=meses.values(), cantidad=len(ventas), q=q,
-                           mes_actual=date.today().strftime("%Y-%m"))
+                           mes_actual=date.today().strftime("%Y-%m"), totales=totales)
+
+
+def _texto_de_la_venta(v):
+    """Todo lo que se puede buscar de una venta: cliente, detalle, renglones, OT, vehículo y pago."""
+    partes = [f"venta {v.id}", v.cliente.nombre if v.cliente else "mostrador", v.detalle, v.metodo_pago,
+              v.fecha.strftime("%d/%m/%Y")]
+    partes += [i.descripcion or (i.repuesto.nombre if i.repuesto else "") for i in v.items]
+    if v.ot is not None:
+        ot = v.ot
+        partes += [f"ot {ot.id}", ot.otros] + [t.descripcion for t in ot.tareas]
+        if ot.vehiculo is not None:
+            partes += [ot.vehiculo.patente, ot.vehiculo.marca, ot.vehiculo.modelo]
+    return " ".join(str(p) for p in partes if p)
 
 
 @bp.route("/<int:id>")
