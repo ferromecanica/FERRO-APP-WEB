@@ -1,0 +1,8 @@
+{# Fotos del vehículo: la ECU, etiquetas, lo que interese guardar. Variable: vehiculo #}
+<div class="card" id="fotos">
+  <div class="card-head"><h2>Fotos del vehículo</h2><span class="muted small">{{ vehiculo.fotos | length or '' }}</span></div>
+  <div class="card-body">{% with grande=False, url_subida=url_for('clientes.vehiculo_foto_subir', id=vehiculo.id),
+          placeholder_foto='Descripción (opcional): ej. ECU del motor, etiqueta del GNC' %}{% include "ot/_subir_fotos.html" %}{% endwith %}</div>
+  {% with fotos=vehiculo.fotos, vacio_texto='Todavía no hay fotos.', volver='',
+          editar_ep='clientes.vehiculo_foto_editar', eliminar_ep='clientes.vehiculo_foto_eliminar' %}{% include "ot/_galeria_fotos.html" %}{% endwith %}
+</div>

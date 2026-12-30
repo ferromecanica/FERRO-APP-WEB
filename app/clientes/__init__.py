@@ -7,7 +7,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import func, or_
 
 from ..extensions import db, sin_acentos
-from ..models import ECUS_VEHICULO, TIPOS_VEHICULO, Cliente, FotoVehiculo, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
+from ..models import TIPOS_VEHICULO, Cliente, FotoVehiculo, OrdenTrabajo, Presupuesto, Turno, Vehiculo, Venta
 from ..validaciones import (
     CONDICIONES_IVA,
     MARCAS_COMUNES,
@@ -304,33 +304,31 @@ def vehiculo_eliminar(id):
     return redirect(url_for(".detalle", id=cliente_id) if cliente_id else url_for(".vehiculos"))
 
 
-# ──────────────────────────── Fotos de las ECU ──────────────────────────────
+# ──────────────────────────── Fotos del vehículo ────────────────────────────
 
 
 def _volver_al_vehiculo(vehiculo_id):
     """Valentino vuelve a su pantalla del vehículo; Iván y Lucio, a la completa."""
     destino = "mecanico.vehiculo" if current_user.es_mec else ".vehiculo_detalle"
-    return redirect(url_for(destino, id=vehiculo_id) + "#fotos-ecu")
+    return redirect(url_for(destino, id=vehiculo_id) + "#fotos")
 
 
-@bp.route("/vehiculos/<int:id>/fotos/<ecu>", methods=["POST"])
-def vehiculo_foto_subir(id, ecu):
-    """Recibe una foto ya achicada en el navegador (JPEG) de la ECU del motor o del GNC y la guarda en Drive."""
+@bp.route("/vehiculos/<int:id>/fotos", methods=["POST"])
+def vehiculo_foto_subir(id):
+    """Recibe una foto ya achicada en el navegador (JPEG) y la guarda en Drive."""
     from ..services import drive
 
     vehiculo = db.get_or_404(Vehiculo, id)
-    if ecu not in ECUS_VEHICULO:
-        return jsonify(ok=False, error="¿De qué ECU es la foto?"), 400
     archivo = request.files.get("imagen")
     datos = archivo.read() if archivo else b""
     if not datos.startswith(b"\xff\xd8"):
         return jsonify(ok=False, error="La imagen no llegó bien. Probá de nuevo."), 400
-    nombre = f"VEH{vehiculo.id}_ECU-{ecu.upper()}_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}.jpg"
+    nombre = f"VEH{vehiculo.id}_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}.jpg"
     try:
         guardada = drive.llamar("foto", nombre=nombre, contenido=base64.b64encode(datos).decode(), subcarpeta="Vehiculos")
     except drive.ErrorDrive as e:
         return jsonify(ok=False, error=str(e)), 502
-    foto = FotoVehiculo(vehiculo=vehiculo, ecu=ecu, archivo=guardada.get("nombre", nombre), drive_id=guardada["id"],
+    foto = FotoVehiculo(vehiculo=vehiculo, archivo=guardada.get("nombre", nombre), drive_id=guardada["id"],
                         descripcion=request.form.get("descripcion", "").strip()[:200] or None)
     db.session.add(foto)
     db.session.commit()

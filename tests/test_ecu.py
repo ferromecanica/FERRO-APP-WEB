@@ -1,4 +1,4 @@
-"""ECU del motor y del GNC: marca, modelo y fotos de cada una."""
+"""ECU del motor y del GNC (marca y modelo) y las fotos generales del vehículo."""
 import os
 import secrets
 
@@ -46,47 +46,51 @@ for texto in ['ECU motor marca', 'ECU motor modelo', 'ECU GNC marca', 'ECU GNC m
 
 b = B(yo.get(f'/clientes/vehiculos/{vid}'))
 assert 'ECU motor</dt><dd>Marelli IAW 59F' in b and 'ECU GNC</dt><dd>Tomasetto Alaska' in b
-assert 'ECU del motor' in b and 'ECU del GNC' in b and 'Todavía no hay fotos.' in b
-assert f'/clientes/vehiculos/{vid}/fotos/motor' in b and f'/clientes/vehiculos/{vid}/fotos/gnc' in b
+assert 'Fotos del vehículo' in b and 'Todavía no hay fotos.' in b and f'data-url="/clientes/vehiculos/{vid}/fotos"' in b
 
-# ── fotos: una de cada ECU, van a la subcarpeta Vehiculos ──
+# ── fotos generales del vehículo, sin separar por ECU; van a la subcarpeta Vehiculos ──
 from io import BytesIO
-def subir(cliente, ecu, desc=''):
-    return cliente.post(f'/clientes/vehiculos/{vid}/fotos/{ecu}',
+def subir(cliente, desc=''):
+    return cliente.post(f'/clientes/vehiculos/{vid}/fotos',
                         data={'imagen': (BytesIO(JPEG), 'f.jpg'), 'descripcion': desc}, content_type='multipart/form-data')
-assert subir(yo, 'motor', 'Etiqueta Marelli').get_json()['ok']
-assert subir(mec, 'gnc', 'Centralita GNC').get_json()['ok'], 'Valentino también saca fotos'
-assert subir(yo, 'turbo').status_code == 400
-assert pedidos[0]['subcarpeta'] == 'Vehiculos' and 'ECU-MOTOR' in pedidos[0]['nombre'] and 'ECU-GNC' in pedidos[1]['nombre']
+assert subir(yo, 'Etiqueta Marelli').get_json()['ok']
+assert subir(mec, 'Centralita GNC').get_json()['ok'], 'Valentino también saca fotos'
+assert subir(yo).get_json()['ok'], 'sin descripción también'
+r = yo.post(f'/clientes/vehiculos/{vid}/fotos', data={'imagen': (BytesIO(b'no es jpeg'), 'f.jpg')}, content_type='multipart/form-data')
+assert r.status_code == 400
+assert pedidos[0]['subcarpeta'] == 'Vehiculos' and pedidos[0]['nombre'].startswith(f'VEH{vid}_')
 with app.app_context():
     v = db.session.get(Vehiculo, vid)
-    assert [f.descripcion for f in v.fotos_de('motor')] == ['Etiqueta Marelli']
-    assert [f.descripcion for f in v.fotos_de('gnc')] == ['Centralita GNC']
-    fid_gnc = v.fotos_de('gnc')[0].id
+    assert [f.descripcion for f in v.fotos] == ['Etiqueta Marelli', 'Centralita GNC', None]
+    fid_gnc = v.fotos[1].id
 
 b = B(yo.get(f'/clientes/vehiculos/{vid}'))
 assert 'Etiqueta Marelli' in b and 'Centralita GNC' in b
-assert b.index('Etiqueta Marelli') < b.index('ECU del GNC') < b.index('Centralita GNC'), 'cada foto en su ECU'
+assert '<h3' not in b.split('id="fotos"')[1].split('</main>')[0], 'las fotos ya no se separan por ECU: van todas juntas'
 
 # ── Valentino lo ve en su pantalla, edita la descripción pero no borra ──
 b = B(mec.get(f'/mecanico/vehiculos/{vid}'))
-assert 'ECU GNC</dt><dd>Tomasetto Alaska' in b and 'Centralita GNC' in b and 'eliminar' not in b.split('id="fotos-ecu"')[1]
+assert 'ECU GNC</dt><dd>Tomasetto Alaska' in b and 'Centralita GNC' in b and 'eliminar' not in b.split('id="fotos"')[1]
 r = mec.post(f'/clientes/vehiculos/fotos/{fid_gnc}/editar', data={'descripcion': 'Centralita Tomasetto'})
-assert r.location.endswith(f'/mecanico/vehiculos/{vid}#fotos-ecu'), r.location
+assert r.location.endswith(f'/mecanico/vehiculos/{vid}#fotos'), r.location
 assert mec.post(f'/clientes/vehiculos/fotos/{fid_gnc}/eliminar').status_code == 403
 
 r = yo.post(f'/clientes/vehiculos/fotos/{fid_gnc}/eliminar')
-assert r.location.endswith(f'/clientes/vehiculos/{vid}#fotos-ecu')
+assert r.location.endswith(f'/clientes/vehiculos/{vid}#fotos')
 assert pedidos[-1] == {'accion': 'borrar_foto', 'id': 'drv2'}
 with app.app_context():
     assert db.session.get(FotoVehiculo, fid_gnc) is None
 
-# ── la moto tiene ECU del motor pero no de GNC; la lancha, ninguna ──
+# ── la moto tiene ECU del motor pero no de GNC; fotos tienen todos ──
 yo.post('/clientes/vehiculos/nuevo', data={'tipo': 'Moto', 'patente': '123ABC', 'ecu_marca': 'Keihin', 'ecu_gnc_marca': 'Nada'})
 with app.app_context():
     m = Vehiculo.query.filter_by(patente='123ABC').one()
     assert m.ecu_motor == 'Keihin' and m.ecu_gnc_marca is None
     mid = m.id
 b = B(yo.get(f'/clientes/vehiculos/{mid}'))
-assert 'ECU del motor' in b and 'ECU del GNC' not in b and 'ECU GNC' not in b
+assert 'ECU motor' in b and 'ECU GNC' not in b and 'Fotos del vehículo' in b
+yo.post('/clientes/vehiculos/nuevo', data={'tipo': 'Lancha', 'patente': 'REY-017019', 'nombre': 'Nemo'})
+with app.app_context():
+    lid = Vehiculo.query.filter_by(nombre='Nemo').one().id
+assert 'Fotos del vehículo' in B(yo.get(f'/clientes/vehiculos/{lid}'))
 print('ECU OK')
