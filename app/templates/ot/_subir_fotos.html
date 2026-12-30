@@ -2,6 +2,7 @@
    'taller'; cada sección tiene el suyo y no se pregunta), placeholder_foto. #}
 <div class="subir-fotos {{ 'grande' if grande }}" data-subir-fotos data-url="{{ url_subida }}"
      {% if destino %}data-destino="{{ destino }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input name="descripcion_foto" placeholder="{{ placeholder_foto or 'Descripción (opcional): ej. Pastillas gastadas' }}" maxlength="200">
   <div class="botones-foto">
     <label class="btn btn-primary btn-foto"><i class="fa-solid fa-camera"></i> Sacar foto

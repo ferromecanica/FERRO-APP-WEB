@@ -21,9 +21,11 @@
     });
   }
 
+  // La clave viene en la caja de subir fotos; si no, en cualquier formulario o en la que usa htmx
   function csrf() {
-    var m = document.querySelector('input[name="csrf_token"]');
-    return m ? m.value : '';
+    var m = document.querySelector('[data-subir-fotos] input[name="csrf_token"]') || document.querySelector('input[name="csrf_token"]');
+    if (m) return m.value;
+    try { return JSON.parse(document.body.getAttribute('hx-headers') || '{}')['X-CSRFToken'] || ''; } catch (e) { return ''; }
   }
 
   document.querySelectorAll('[data-subir-fotos]').forEach(function (caja) {

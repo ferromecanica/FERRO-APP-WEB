@@ -93,4 +93,26 @@ yo.post('/clientes/vehiculos/nuevo', data={'tipo': 'Lancha', 'patente': 'REY-017
 with app.app_context():
     lid = Vehiculo.query.filter_by(nombre='Nemo').one().id
 assert 'Fotos del vehículo' in B(yo.get(f'/clientes/vehiculos/{lid}'))
+# ── con la clave de seguridad prendida, como en el servidor: vehículo con OT y sin fotos
+#    (no hay ningún otro formulario en la página; la clave tiene que venir en la caja de fotos) ──
+import re
+from app.models import OrdenTrabajo
+with app.app_context():
+    con_ot = Vehiculo(patente='AC456EF', marca='Ford', modelo='Ka')
+    db.session.add(con_ot)
+    db.session.flush()
+    db.session.add(OrdenTrabajo(id=OrdenTrabajo.proximo_numero(), vehiculo=con_ot, estado='Finalizada', detalle='Falla motor'))
+    db.session.commit()
+    oid = con_ot.id
+app.config['WTF_CSRF_ENABLED'] = True
+for cliente, pagina in [(yo, f'/clientes/vehiculos/{oid}'), (mec, f'/mecanico/vehiculos/{oid}')]:
+    b = B(cliente.get(pagina))
+    caja = b.split('data-subir-fotos')[1].split('</div>')[0]
+    clave = re.search(r'name="csrf_token" value="([^"]+)"', caja).group(1)
+    sin = cliente.post(f'/clientes/vehiculos/{oid}/fotos', data={'imagen': (BytesIO(JPEG), 'f.jpg')}, content_type='multipart/form-data')
+    assert sin.status_code == 400, 'sin la clave se rechaza'
+    con = cliente.post(f'/clientes/vehiculos/{oid}/fotos', data={'imagen': (BytesIO(JPEG), 'f.jpg')},
+                       content_type='multipart/form-data', headers={'X-CSRFToken': clave})
+    assert con.status_code == 200 and con.get_json()['ok'], (pagina, con.status_code)
+app.config['WTF_CSRF_ENABLED'] = False
 print('ECU OK')
