@@ -252,9 +252,12 @@ Nuevo proveedor de aceites ENI, 50% pagado.">{{ (c.observaciones or '') if c els
 <div class="card card-body" style="margin-top:16px">
   <div class="actions" style="justify-content:flex-start">
     {% if reportes_configurados %}
-    <button class="btn {{ '' if c.link_circular else 'btn-primary' }}" formaction="{{ url_for('contable.circular', mes=mes) }}"
-            data-ocupado="Armando la circular…">
-      <i class="fa-solid fa-file-pdf"></i> {{ 'Regenerar la circular' if c.link_circular else 'Generar la circular' }}</button>
+    {# Formulario propio: este bloque queda afuera del formulario grande (lo cierra el de «Reabrir») #}
+    <form method="post" action="{{ url_for('contable.circular', mes=mes) }}" style="display:inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn {{ '' if c.link_circular else 'btn-primary' }}" data-ocupado="Armando la circular…">
+        <i class="fa-solid fa-file-pdf"></i> {{ 'Regenerar la circular' if c.link_circular else 'Generar la circular' }}</button>
+    </form>
     {% endif %}
     {% if c.link_circular %}
     <a class="btn btn-primary" href="{{ c.link_circular }}" target="_blank" rel="noopener">

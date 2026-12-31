@@ -320,7 +320,11 @@ assert 'PRELIMINAR' not in enviados[-1]['html'], 'al cerrar tenía que armarse l
 assert enviados[-1]['nombre'] == enviados[-2]['nombre'], (enviados[-2]['nombre'], enviados[-1]['nombre'])
 # y con el mes cerrado hay botón para regenerarla y para verla
 b = B(c.get(f'/administracion/cierres/{MES}'))
-assert f'formaction="/administracion/cierres/{MES}/circular"' in b and 'Regenerar la circular' in b
+# el botón tiene que estar en un formulario propio que apunte a la circular (con formaction quedaba suelto y no hacía nada)
+boton = b.split('Regenerar la circular')[0]
+assert boton.rfind(f'<form method="post" action="/administracion/cierres/{MES}/circular"') > boton.rfind('</form>'), \
+    'el botón de la circular quedó fuera de su formulario'
+assert 'formaction=' not in b
 assert 'Ver la circular de' in b
 b = post(f'/administracion/cierres/{MES}/circular')
 assert 'Circular generada' in b and 'PRELIMINAR' not in b
