@@ -455,6 +455,17 @@ input:disabled { background: var(--surface-2); color: var(--muted); }
 .banda-mes.plegable:hover > td { background: #ecedf0; }
 .banda-mes .flecha { color: var(--muted); font-size: .8em; width: 12px; transition: transform .12s ease; }
 .banda-mes.abierto .flecha { transform: rotate(90deg); }
+/* Cierre: lo que falta repartir (tiene que quedar en cero) */
+.saldo-reparto { margin-top: 14px; padding: 12px 14px; border-radius: 10px; border: 2px solid; text-align: center; }
+.saldo-reparto .saldo-titulo { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.saldo-reparto .saldo-numero { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
+.saldo-reparto .saldo-botones { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.saldo-reparto .saldo-botones[hidden] { display: none; }
+.saldo-reparto.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.saldo-reparto.ok .saldo-titulo::before { content: "✓ "; }
+.saldo-reparto.sobra { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.saldo-reparto.pasa { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+
 /* Ventas: al buscar, el total de lo encontrado arriba de todo */
 .total-busqueda > td { background: var(--accent-soft); font-weight: 700; font-size: 1.02rem;
   border-bottom: 2px solid var(--accent); padding-top: 11px; padding-bottom: 11px; }

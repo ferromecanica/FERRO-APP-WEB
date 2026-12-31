@@ -32,12 +32,13 @@ with app.app_context():
     assert con['ahorro'] == 160000 and con['apartado'] == 300000
     assert abs(con['sueldos'] - (2400000 - 160000 - 300000)) < 1, con['sueldos']
     assert abs((sin['sueldos'] - con['sueldos']) - 160000) < 1, 'se cobra un poco menos'
-    # nunca más de lo que hay
-    assert calculo.calcular(MES, ahorro=9000000)['ahorro'] == 2400000
+    # si se pasa de lo que hay, queda como se escribió y el «sin repartir» lo marca en negativo
+    pasado = calculo.calcular(MES, ahorro=9000000)
+    assert pasado['ahorro'] == 9000000 and pasado['sueldos'] == 0 and pasado['sin_repartir'] == 2400000 - 9000000
 
 # ── En la pantalla del cierre: el campo y la línea de "Qué queda" ──
 b = B(c.get(f'/administracion/cierres/{MES}'))
-assert 'name="ahorro"' in b and 'Primero sale el ahorro' in b
+assert 'name="ahorro"' in b and 'El ahorro y el colchón quedan como los escribas' in b
 
 # ── Al cerrar: sale del mes como ahorro (no como egreso) y queda en la pantalla de Ahorro ──
 b = post(f'/administracion/cierres/{MES}', {'accion': 'cerrar', 'modo': 'Automático', 'ahorro': '160.000',

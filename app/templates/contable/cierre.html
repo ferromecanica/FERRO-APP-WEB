@@ -50,15 +50,16 @@
             <input name="ahorro" id="ahorro" inputmode="decimal" class="input-grande plata"
                    value="{{ p.ahorro | numero if p.ahorro else '' }}" placeholder="$ 0"
                    title="Sale antes que el colchón y los sueldos, y no vuelve el mes que viene"></div>
-          <div class="c-plata"><label>Colchón que querés dejar</label>
+          <div class="c-plata"><label>Colchón para {{ siguiente | mes_imputacion }}</label>
             <input name="colchon_objetivo" id="objetivo" inputmode="decimal" class="input-grande plata"
                    value="{{ p.apartado | numero if p.apartado else '' }}" placeholder="$ 900.000"></div>
           <div class="c-btn"><button class="btn" name="accion" value="recalcular"
-                 title="Vuelve a la propuesta automática, descartando lo escrito a mano">
+                 title="Completa sueldos, repago y ganancia con este ahorro y este colchón, descartando lo escrito a mano">
             <i class="fa-solid fa-rotate"></i> Recalcular</button></div>
           <div style="flex:1;min-width:200px" class="muted small">
-            Primero sale el ahorro, después el colchón; lo que sobra va a sueldos, repartido entre los socios según cuánto gana cada uno
-            (<strong id="porcentaje">{{ (p.proporcion * 100) | numero(1) }} %</strong> de su sueldo base).
+            El ahorro y el colchón quedan como los escribas. Con lo que queda se pagan los sueldos
+            (<strong id="porcentaje">{{ (p.proporcion * 100) | numero(1) }} %</strong> de su sueldo base) y lo que sobra
+            va a repago y ganancia. A la derecha ves cuánto falta repartir.
           </div>
         </div>
       </div>
@@ -84,7 +85,7 @@
                      value="{{ fila.repago | numero }}"></td>
               <td class="num"><input name="ganancia_{{ s.id }}" inputmode="decimal" class="manual plata" style="max-width:130px"
                      value="{{ fila.ganancia | numero }}"></td>
-              <td class="num"><strong>{{ (fila.sueldo + fila.repago + fila.ganancia) | pesos }}</strong></td>
+              <td class="num"><strong id="total_{{ s.id }}">{{ (fila.sueldo + fila.repago + fila.ganancia) | pesos }}</strong></td>
             {% endif %}
           </tr>
         {% endfor %}
@@ -137,39 +138,45 @@
 
   <div class="stack">
     <div class="card resultado">
-      <div class="card-head seccion"><h2><i class="fa-solid fa-chart-pie"></i> Qué queda</h2></div>
+      <div class="card-head seccion"><h2><i class="fa-solid fa-chart-pie"></i> Cómo se reparte</h2></div>
       <div class="card-body">
-        {% set ahorro = (c.ahorro if cerrado else p.ahorro) or 0 %}
-        {% if ahorro %}{{ plata('Ahorro', ahorro, 'sale antes que los sueldos y no vuelve') }}{% endif %}
-        {{ plata('Sueldos', (c.sueldos if cerrado else p.sueldos),
-                 ((p.proporcion * 100) | numero(1)) ~ ' % de los sueldos base' if not cerrado else '') }}
-        {{ plata('Sobra después de sueldos', (p.remanente if not cerrado else (c.resultado - (c.ahorro or 0) - c.sueldos - c.colchon))) }}
         {% if cerrado %}
-        <dl class="props totales" style="margin-top:12px">
-          <dt>Repago de capital</dt><dd class="num">{{ c.repago | pesos }}</dd>
-          <dt>Ganancia de socios</dt><dd class="num">{{ c.ganancia | pesos }}</dd>
-        </dl>
+        {% if c.ahorro %}{{ plata('Ahorro', c.ahorro, 'sale antes que los sueldos y no vuelve') }}{% endif %}
+        {{ plata('Sueldos', c.sueldos) }}
+        {{ plata('Repago de capital', c.repago) }}
+        {{ plata('Ganancia de socios', c.ganancia) }}
+        <div class="precio-final" style="margin-top:12px"><span>Colchón</span><strong>{{ c.colchon | pesos }}</strong></div>
+        <p class="muted small" style="margin:10px 0 0">Fue como ingreso a {{ siguiente | mes_imputacion }}.</p>
         {% else %}
-        <div class="linea-cuenta" style="margin-top:12px">
-          <span>Repago de capital
+        {# La cuenta en vivo: lo que hay, menos cada destino, tiene que dar cero #}
+        <div class="linea-cuenta"><span>Resultado operativo</span><span class="num">{{ p.disponible | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Ahorro</span><span class="num" id="r-ahorro">{{ p.ahorro | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Colchón</span><span class="num" id="r-colchon">{{ p.colchon | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Sueldos</span><span class="num" id="r-sueldos">{{ p.sueldos | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Repago de capital
             <input name="pct_repago" inputmode="decimal" class="pct" value="{{ (p.porcentajes.repago * 100) | numero(0) }}"> %</span>
-          <span class="num">{{ p.repago | pesos }}</span></div>
-        <div class="linea-cuenta">
-          <span>Ganancia de socios
+          <span class="num" id="r-repago">{{ p.repago | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Ganancia de socios
             <input name="pct_ganancia" inputmode="decimal" class="pct" value="{{ (p.porcentajes.ganancia * 100) | numero(0) }}"> %</span>
-          <span class="num">{{ p.ganancia | pesos }}</span></div>
-        <p class="muted small" style="margin:6px 0 0">Lo que no va a ninguno de los dos queda de colchón.
-          De fábrica es 40 / 30 cuando hay deuda de capital y 0 / 50 cuando no.</p>
-        {% endif %}
-        <div class="precio-final" style="margin-top:12px"><span>Colchón</span>
-          {% if cerrado %}<strong>{{ c.colchon | pesos }}</strong>
-          {% else %}<input name="colchon" inputmode="decimal" class="manual plata" style="max-width:150px;text-align:right"
-                  value="{{ p.colchon | numero }}">{% endif %}</div>
-        <p class="muted small" style="margin:10px 0 0">Va como ingreso a {{ siguiente | mes_imputacion }}.</p>
-        {% if p.deuda_usd %}
-        <p class="muted small" style="margin:10px 0 0"><i class="fa-solid fa-circle-info"></i>
-          Hay deuda de capital ({{ p.deuda_usd | numero(0) }} dólares), por eso el remanente se parte
-          40 / 30 / 30. Sin deuda sería 0 / 50 / 50.</p>
+          <span class="num" id="r-ganancia">{{ p.ganancia | pesos }}</span></div>
+        <p class="muted small" style="margin:4px 0 0">Los % son de lo que sobra después de los sueldos
+          (<span id="r-remanente">{{ p.remanente | pesos }}</span>).</p>
+
+        {% set falta = p.sin_repartir %}
+        <div class="saldo-reparto {{ 'ok' if falta | abs < 1 else ('sobra' if falta > 0 else 'pasa') }}" id="saldo">
+          <div class="saldo-titulo" id="saldo-titulo">{{ 'Repartiste todo' if falta | abs < 1 else ('Sin repartir' if falta > 0 else 'Te pasaste') }}</div>
+          <div class="saldo-numero" id="saldo-numero">{{ falta | abs | pesos }}</div>
+          <div class="saldo-botones" id="saldo-botones" {{ 'hidden' if falta | abs < 1 }}>
+            <button type="button" class="btn btn-sm" id="al-ahorro"><i class="fa-solid fa-piggy-bank"></i>
+              <span>{{ 'Sumarlo al ahorro' if falta > 0 else 'Sacarlo del ahorro' }}</span></button>
+            <button type="button" class="btn btn-sm" id="al-colchon"><i class="fa-solid fa-box-archive"></i>
+              <span>{{ 'Sumarlo al colchón' if falta > 0 else 'Sacarlo del colchón' }}</span></button>
+          </div>
+        </div>
+        <p class="muted small" style="margin:10px 0 0">Para cerrar el mes tiene que quedar en $ 0.
+          El colchón va como ingreso a {{ siguiente | mes_imputacion }}.
+          {% if p.deuda_usd %}Hay deuda de capital ({{ p.deuda_usd | numero(0) }} dólares): de entrada va 40 % a repago y 30 % a ganancia.
+          {% else %}Sin deuda de capital, de entrada va 0 % a repago y 50 % a ganancia.{% endif %}</p>
         {% endif %}
       </div>
     </div>
@@ -298,21 +305,85 @@ Nuevo proveedor de aceites ENI, 50% pagado.">{{ (c.observaciones or '') if c els
     c.addEventListener('input', function () { modo.value = 'Manual'; });
   });
 
-  // Y si cambiás el ahorro o el colchón, los sueldos se recalculan sin recargar
+  // ── La cuenta del reparto, en vivo ──
+  // Fijás el ahorro y el colchón; sueldos, repago y ganancia se completan solos,
+  // y «sin repartir» dice cuánto falta (o cuánto te pasaste) hasta llegar a cero.
+  var DISPONIBLE = {{ p.disponible }};
+  var SOCIOS = [{% for s in socios %}{id: {{ s.id }}, base: {{ s.sueldo_base or 0 }},
+    repago: {{ ((s.capital_usd / p.deuda_usd) if p.deuda_usd > 0 else 0) }}, ganancia: {{ s.participacion or 0 }}}{{ ',' if not loop.last }}{% endfor %}];
+  var BASES = SOCIOS.reduce(function (t, s) { return t + s.base; }, 0);
   var objetivo = document.getElementById('objetivo'), campoAhorro = document.getElementById('ahorro');
-  var disponible = {{ p.disponible }}, bases = {{ socios | map(attribute='sueldo_base') | sum }};
-  function recalcularSueldos() {
-    if (!bases) return;
-    var ahorro = Math.min(Math.max(Plata.aNumero(campoAhorro.value), 0), disponible);
-    var apartado = Math.min(Math.max(Plata.aNumero(objetivo.value), 0), disponible - ahorro);
-    var prop = Math.min(1, (disponible - ahorro - apartado) / bases);
-    document.getElementById('porcentaje').textContent = (prop * 100).toFixed(1).replace('.', ',') + ' %';
-    {% for s in socios %}
-    Plata.escribir(document.querySelector('[name="sueldo_{{ s.id }}"]'), {{ s.sueldo_base or 0 }} * prop);
-    {% endfor %}
+  var campo = function (nombre) { return document.querySelector('[name="' + nombre + '"]'); };
+  var valor = function (el) { return el ? Math.max(Plata.aNumero(el.value), 0) : 0; };
+  var pesos = function (n) { return Plata.formatear(String(Math.round(n))) || '$ 0'; };
+  function porcentaje(nombre) {
+    var v = parseFloat((campo(nombre).value || '').replace(',', '.'));
+    return isNaN(v) ? 0 : Math.max(v, 0) / 100;
   }
-  if (objetivo) objetivo.addEventListener('input', recalcularSueldos);
-  if (campoAhorro) campoAhorro.addEventListener('input', recalcularSueldos);
+  function suma(tipo) {
+    return SOCIOS.reduce(function (t, s) { return t + valor(campo(tipo + '_' + s.id)); }, 0);
+  }
+
+  // Lo que sobra después de los sueldos va a repago y ganancia según los porcentajes
+  function repartirSobrante() {
+    var sobra = Math.max(DISPONIBLE - valor(campoAhorro) - valor(objetivo) - suma('sueldo'), 0);
+    var repago = sobra * porcentaje('pct_repago'), ganancia = sobra * porcentaje('pct_ganancia');
+    SOCIOS.forEach(function (s) {
+      Plata.escribir(campo('repago_' + s.id), Math.round(repago * s.repago));
+      Plata.escribir(campo('ganancia_' + s.id), Math.round(ganancia * s.ganancia));
+    });
+    actualizarCuenta();
+  }
+  // Cambiaste el ahorro o el colchón: los sueldos y todo lo de después se vuelven a calcular
+  function completarTodo() {
+    var paraSueldos = Math.max(DISPONIBLE - valor(campoAhorro) - valor(objetivo), 0);
+    var prop = BASES ? Math.min(1, paraSueldos / BASES) : 0;
+    document.getElementById('porcentaje').textContent = (prop * 100).toFixed(1).replace('.', ',') + ' %';
+    SOCIOS.forEach(function (s) { Plata.escribir(campo('sueldo_' + s.id), Math.round(s.base * prop)); });
+    modo.value = 'Automático';
+    repartirSobrante();
+  }
+  function actualizarCuenta() {
+    var ahorro = valor(campoAhorro), colchon = valor(objetivo);
+    var sueldos = suma('sueldo'), repago = suma('repago'), ganancia = suma('ganancia');
+    document.getElementById('r-ahorro').textContent = pesos(ahorro);
+    document.getElementById('r-colchon').textContent = pesos(colchon);
+    document.getElementById('r-sueldos').textContent = pesos(sueldos);
+    document.getElementById('r-repago').textContent = pesos(repago);
+    document.getElementById('r-ganancia').textContent = pesos(ganancia);
+    document.getElementById('r-remanente').textContent = pesos(Math.max(DISPONIBLE - ahorro - colchon - sueldos, 0));
+    SOCIOS.forEach(function (s) {
+      document.getElementById('total_' + s.id).textContent =
+        pesos(valor(campo('sueldo_' + s.id)) + valor(campo('repago_' + s.id)) + valor(campo('ganancia_' + s.id)));
+    });
+    var falta = Math.round(DISPONIBLE - ahorro - colchon - sueldos - repago - ganancia);
+    var saldo = document.getElementById('saldo'), ok = Math.abs(falta) < 1;
+    saldo.className = 'saldo-reparto ' + (ok ? 'ok' : (falta > 0 ? 'sobra' : 'pasa'));
+    document.getElementById('saldo-titulo').textContent = ok ? 'Repartiste todo' : (falta > 0 ? 'Sin repartir' : 'Te pasaste');
+    document.getElementById('saldo-numero').textContent = pesos(Math.abs(falta));
+    document.getElementById('saldo-botones').hidden = ok;
+    document.querySelector('#al-ahorro span').textContent = falta > 0 ? 'Sumarlo al ahorro' : 'Sacarlo del ahorro';
+    document.querySelector('#al-colchon span').textContent = falta > 0 ? 'Sumarlo al colchón' : 'Sacarlo del colchón';
+    return falta;
+  }
+  // Los botones mueven solo lo que falta: no recalculan lo demás
+  function pasarA(destino) {
+    var falta = actualizarCuenta();
+    Plata.escribir(destino, Math.max(Math.round(valor(destino) + falta), 0));
+    modo.value = 'Manual';
+    actualizarCuenta();
+  }
+  document.getElementById('al-ahorro').addEventListener('click', function () { pasarA(campoAhorro); });
+  document.getElementById('al-colchon').addEventListener('click', function () { pasarA(objetivo); });
+
+  if (objetivo) objetivo.addEventListener('input', completarTodo);
+  if (campoAhorro) campoAhorro.addEventListener('input', completarTodo);
+  ['pct_repago', 'pct_ganancia'].forEach(function (n) { campo(n).addEventListener('input', repartirSobrante); });
+  // Una casilla de la tabla tocada a mano: solo se actualiza la cuenta
+  SOCIOS.forEach(function (s) {
+    ['sueldo_', 'repago_', 'ganancia_'].forEach(function (t) { campo(t + s.id).addEventListener('input', actualizarCuenta); });
+  });
+  actualizarCuenta();
 </script>
 {% endif %}
 {% endblock %}

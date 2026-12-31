@@ -582,10 +582,20 @@ def cierre(mes):
         c.repago, c.ganancia = repago, ganancia
         db.session.flush()
 
-        disponible = max(c.resultado, 0)
-        remanente = max(disponible - (c.ahorro or 0) - c.sueldos, 0)
-        colchon = numero_ar(request.form.get("colchon")) if (c.modo == "Manual" and not recalcula) else propuesta["colchon"]
-        c.colchon = colchon if colchon is not None else max(remanente - repago - ganancia, 0)
+        # El colchón es el que se escribió: queda exacto
+        c.colchon = propuesta["colchon"]
+
+        falta = calculo.sin_repartir(c)
+        if accion == "cerrar" and abs(falta) >= 1:
+            # Para cerrar, todo tiene que estar repartido: se guarda como borrador y se avisa
+            c.estado = "Abierto"
+            db.session.commit()
+            plata = lambda n: f"{n:,.0f}".replace(",", ".")
+            que = (f"Quedan ${plata(falta)} sin repartir" if falta > 0
+                   else f"Te pasaste ${plata(-falta)} de lo que hay")
+            flash(f"{que}. Para cerrar el mes tiene que quedar en $ 0: pasalo al ahorro o al colchón, "
+                  "o cambiá los porcentajes de repago y ganancia. Lo demás quedó guardado como borrador.", "error")
+            return redirect(url_for(".cierre", mes=mes))
 
         if accion == "cerrar":
             c.estado = "Cerrado"

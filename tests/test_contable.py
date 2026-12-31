@@ -80,21 +80,39 @@ with app.app_context():
     proporcion = (con_colchon['disponible'] - 5000000) / (2449987 + 435000)
     assert abs(s['Iván'] - 2449987 * proporcion) < 1 and abs(s['Lucio'] - 435000 * proporcion) < 1
     assert abs(s['Iván'] / s['Lucio'] - 2449987 / 435000) < 0.01, 'la proporción entre socios se mantiene'
-    assert con_colchon['colchon'] >= 5000000
-    # con deuda de capital: 40 % repago, 30 % ganancia, 30 % colchón
+    assert con_colchon['colchon'] == 5000000, 'el colchón queda exacto en lo que se escribió'
+    # con deuda de capital, de entrada 40 % repago y 30 % ganancia; el 30 % que queda está sin repartir
     assert abs(p['repago'] - p['remanente'] * .40) < 1
     assert abs(p['ganancia'] - p['remanente'] * .30) < 1
-    assert abs(p['colchon'] - p['remanente'] * .30) < 1
+    assert p['colchon'] == 0 and abs(p['sin_repartir'] - p['remanente'] * .30) < 1
     # el repago va proporcional a lo aportado, la ganancia mitad y mitad
     repagos = {f['socio'].nombre: f['repago'] for f in p['reparto']}
     assert repagos['Lucio'] > repagos['Iván'] * 6, repagos
     ganancias = {f['socio'].nombre: f['ganancia'] for f in p['reparto']}
     assert abs(ganancias['Lucio'] - ganancias['Iván']) < 1
 
-# ── cerrar el mes ──
+# ── cerrar el mes: mientras quede plata sin repartir no se puede ──
 b = post(f'/administracion/cierres/{MES}', {'accion': 'cerrar', 'modo': 'Automático',
                                             'fecha_cierre': '2026-08-31', 'cotizacion': '1.535'})
-assert 'cerrado' in b.lower()
+assert 'sin repartir' in b and 'tiene que quedar en $ 0' in b, b[:3000]
+with app.app_context():
+    assert CierreMensual.query.filter_by(mes=MES).one().estado == 'Abierto', 'quedó como borrador'
+    assert not MovimientoContable.query.filter(MovimientoContable.cierre_id.isnot(None)).count()
+# la pantalla lo muestra en la celda de «sin repartir»
+b = B(c.get(f'/administracion/cierres/{MES}'))
+assert 'class="saldo-reparto sobra"' in b and 'Sumarlo al colchón' in b
+# lo que sobra se pasa al colchón (como el botón: la tabla queda igual y el colchón suma lo que faltaba)
+with app.app_context():
+    ids = {s.nombre: s.id for s in Socio.query.all()}
+    filas = {f['socio'].nombre: f for f in p['reparto']}
+    sobrante = p['sin_repartir']
+manual = {'accion': 'cerrar', 'modo': 'Manual', 'fecha_cierre': '2026-08-31', 'cotizacion': '1.535',
+          'colchon_objetivo': f'{sobrante:.2f}'.replace('.', ',')}
+for nombre, f in filas.items():
+    for campo in ('sueldo', 'repago', 'ganancia'):
+        manual[f'{campo}_{ids[nombre]}'] = f'{f[campo]:.2f}'.replace('.', ',')
+b = post(f'/administracion/cierres/{MES}', manual)
+assert 'cerrado' in b.lower(), b[:3000]
 with app.app_context():
     cierre = CierreMensual.query.filter_by(mes=MES).one()
     assert cierre.cerrado and cierre.colchon > 0
@@ -131,7 +149,9 @@ with app.app_context():
     p = calculo.calcular(MES)
     assert p['repago'] == 0
     assert abs(p['ganancia'] - p['remanente'] * .50) < 1
-    assert abs(p['colchon'] - p['remanente'] * .50) < 1
+    assert abs(p['sin_repartir'] - p['remanente'] * .50) < 1
+    # con los porcentajes en 0 / 100 queda todo repartido
+    assert abs(calculo.calcular(MES, pct_repago=0, pct_ganancia=1)['sin_repartir']) < 1
 # ── bajarse el sueldo a mano: lo que se guarda es lo que queda ──
 with app.app_context():
     ids = {s.nombre: s.id for s in Socio.query.all()}
@@ -154,6 +174,15 @@ assert 'recalculados' in b
 with app.app_context():
     guardado = {f.socio.nombre: f.sueldo for f in CierreMensual.query.filter_by(mes=MES).one().socios}
     assert guardado['Lucio'] != 200000, 'recalcular tenía que volver a la propuesta'
+# y el colchón sigue siendo el que se escribió (antes volvía con el colchón calculado y crecía en cada vuelta)
+for _ in range(2):
+    post(f'/administracion/cierres/{MES}', {'accion': 'recalcular', 'colchon_objetivo': '900.000', 'ahorro': '150.000'})
+    b = B(c.get(f'/administracion/cierres/{MES}'))
+    assert 'value="900.000"' in b.split('id="objetivo"')[1][:200], b.split('id="objetivo"')[1][:200]
+    assert 'value="150.000"' in b.split('name="ahorro" id="ahorro"')[1][:200]
+with app.app_context():
+    cc = CierreMensual.query.filter_by(mes=MES).one()
+    assert cc.colchon == 900000 and cc.ahorro == 150000
 
 # ── los porcentajes del reparto se pueden cambiar ──
 with app.app_context():
@@ -245,6 +274,7 @@ assert 'data-ocupado=' in b, 'el botón tiene que avisar que está armando el PD
 
 # ya cerrado, la circular sale definitiva
 post(f'/administracion/cierres/{MES}', {'accion': 'cerrar', 'modo': 'Automático', 'colchon_objetivo': '900.000',
+                                        'pct_repago': '0', 'pct_ganancia': '100',
                                         'fecha_cierre': '2026-08-31', 'cotizacion': '1.535',
                                         'compromiso_concepto': 'Alquiler', 'compromiso_total': '988.735',
                                         'compromiso_dejar': '800.000'})

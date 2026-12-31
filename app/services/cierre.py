@@ -4,13 +4,15 @@
 
 De ahí sale primero el ahorro (lo que se aparta y no vuelve: si el mes viene
 flojo, se cobra un poco menos), después el colchón que se quiere dejar para el
-mes siguiente, y lo que queda se reparte en sueldos: los dos socios cobran **el mismo porcentaje de su
+mes siguiente (los dos los fija quien cierra), y lo que queda se reparte en sueldos: los dos socios cobran **el mismo porcentaje de su
 sueldo base**, con tope en el base. (Así salieron los seis cierres reales: 70,5 %
 en agosto, 100 % en junio, 10,8 % en abril.)
 
-Si después de pagar los sueldos completos todavía sobra, ese remanente se
-reparte: con deuda de capital 40 % repago, 30 % ganancia y 30 % al colchón; sin
-deuda, mitad ganancia y mitad colchón. El repago va proporcional a lo que puso
+Si después de pagar los sueldos completos todavía sobra, ese remanente va a
+repago de capital y ganancia de socios: de entrada 40 % y 30 % con deuda de
+capital (0 % y 50 % sin deuda), y quien cierra los ajusta. Lo que no va a
+ninguno de los dos queda **sin repartir**: para cerrar el mes tiene que quedar
+en cero (se pasa al ahorro, al colchón o se suben los porcentajes). El repago va proporcional a lo que puso
 cada socio (medido en dólares) y la ganancia según su participación.
 """
 from ..extensions import db
@@ -48,9 +50,11 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
     resultado = n["ingresos"] - n["egresos"] + n["colchon_entrante"]
     disponible = max(resultado, 0)
 
-    ahorro = round(min(max(ahorro or 0, 0), disponible), 2)
-    apartado = min(max(colchon_objetivo or 0, 0), disponible - ahorro)
-    para_sueldos = disponible - ahorro - apartado
+    # El ahorro y el colchón quedan como se escribieron; si se pasan de lo que hay,
+    # lo dice el «sin repartir» en negativo
+    ahorro = round(max(ahorro or 0, 0), 2)
+    apartado = round(max(colchon_objetivo or 0, 0), 2)
+    para_sueldos = max(disponible - ahorro - apartado, 0)
 
     # Los dos cobran el mismo porcentaje de su sueldo base, hasta el tope
     bases = sum(s.sueldo_base or 0 for s in socios)
@@ -59,7 +63,7 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
                 "repago": 0.0, "ganancia": 0.0} for s in socios]
     sueldos = sum(f["sueldo"] for f in reparto)
 
-    remanente = max(disponible - ahorro - apartado - sueldos, 0)
+    remanente = max(para_sueldos - sueldos, 0)
     deuda_usd = sum(s.capital_usd for s in socios)
     p = dict(PORCENTAJES["con_deuda" if deuda_usd > 0 else "sin_deuda"])
     if pct_repago is not None:
@@ -68,7 +72,8 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
         p["ganancia"] = pct_ganancia
     repago = round(remanente * p["repago"], 2) if remanente > 0 else 0.0
     ganancia = round(remanente * p["ganancia"], 2) if remanente > 0 else 0.0
-    colchon = round(apartado + remanente - repago - ganancia, 2)
+    colchon = apartado
+    sin_repartir = round(disponible - ahorro - apartado - sueldos - repago - ganancia, 2)
 
     # El repago sigue a lo que puso cada uno; la ganancia, a la participación
     for fila in reparto:
@@ -78,7 +83,15 @@ def calcular(mes, socios=None, colchon_objetivo=None, pct_repago=None, pct_ganan
 
     return dict(n, mes=mes, resultado=resultado, disponible=disponible, sueldos=sueldos,
                 proporcion=proporcion, ahorro=ahorro, apartado=apartado, remanente=remanente, deuda_usd=deuda_usd,
-                repago=repago, ganancia=ganancia, colchon=colchon, reparto=reparto, porcentajes=p)
+                repago=repago, ganancia=ganancia, colchon=colchon, sin_repartir=sin_repartir,
+                reparto=reparto, porcentajes=p)
+
+
+def sin_repartir(cierre):
+    """Lo que queda sin asignar en un cierre guardado (positivo: sobra; negativo: se pasó)."""
+    disponible = max(cierre.resultado, 0)
+    return round(disponible - (cierre.ahorro or 0) - (cierre.colchon or 0) - cierre.sueldos
+                 - (cierre.repago or 0) - (cierre.ganancia or 0), 2)
 
 
 def limpiar_generado(cierre):
