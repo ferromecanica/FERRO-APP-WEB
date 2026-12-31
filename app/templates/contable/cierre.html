@@ -206,7 +206,7 @@
       {% endif %}
       <button class="btn" name="accion" value="cerrar"
               data-confirmar="¿Cerrar {{ mes | mes_imputacion }}?"
-              data-confirmar-detalle="Se registran las liquidaciones de sueldo, la devolución de capital y el colchón para el mes que viene."
+              data-confirmar-detalle="Se registran las liquidaciones de sueldo, la devolución de capital y el colchón para el mes que viene.{{ ' Y se arma la circular definitiva, que reemplaza a la preliminar.' if reportes_configurados }}"
               data-confirmar-boton="Cerrar el mes">
         <i class="fa-solid fa-lock"></i> Cerrar el mes</button>
     </div>
@@ -247,10 +247,20 @@ FERRO afrontó compras de herramientas por $845.457.
 Nuevo proveedor de aceites ENI, 50% pagado.">{{ (c.observaciones or '') if c else '' }}</textarea></div>
   </div>
 </div>
-{% elif c.link_circular %}
+{% elif reportes_configurados or c.link_circular %}
+{# Mes cerrado: la circular definitiva se arma desde acá (la preliminar, si la hubo, decía PRELIMINAR) #}
 <div class="card card-body" style="margin-top:16px">
-  <a class="btn" href="{{ c.link_circular }}" target="_blank" rel="noopener">
-    <i class="fa-solid fa-file-pdf" style="color:#d93025"></i> Ver la circular de {{ mes | mes_imputacion }}</a>
+  <div class="actions" style="justify-content:flex-start">
+    {% if reportes_configurados %}
+    <button class="btn {{ '' if c.link_circular else 'btn-primary' }}" formaction="{{ url_for('contable.circular', mes=mes) }}"
+            data-ocupado="Armando la circular…">
+      <i class="fa-solid fa-file-pdf"></i> {{ 'Regenerar la circular' if c.link_circular else 'Generar la circular' }}</button>
+    {% endif %}
+    {% if c.link_circular %}
+    <a class="btn btn-primary" href="{{ c.link_circular }}" target="_blank" rel="noopener">
+      <i class="fa-solid fa-up-right-from-square"></i> Ver la circular de {{ mes | mes_imputacion }}</a>
+    {% endif %}
+  </div>
 </div>
 {% endif %}
 </form>

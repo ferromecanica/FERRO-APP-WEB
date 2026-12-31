@@ -315,6 +315,13 @@ post(f'/administracion/cierres/{MES}', {'accion': 'cerrar', 'modo': 'Automático
                                         'fecha_cierre': '2026-08-31', 'cotizacion': '1.535',
                                         'compromiso_concepto': 'Alquiler', 'compromiso_total': '988.735',
                                         'compromiso_dejar': '800.000'})
+# al cerrar se armó sola la definitiva, con el mismo nombre que la preliminar (así la reemplaza en Drive)
+assert 'PRELIMINAR' not in enviados[-1]['html'], 'al cerrar tenía que armarse la circular definitiva'
+assert enviados[-1]['nombre'] == enviados[-2]['nombre'], (enviados[-2]['nombre'], enviados[-1]['nombre'])
+# y con el mes cerrado hay botón para regenerarla y para verla
+b = B(c.get(f'/administracion/cierres/{MES}'))
+assert f'formaction="/administracion/cierres/{MES}/circular"' in b and 'Regenerar la circular' in b
+assert 'Ver la circular de' in b
 b = post(f'/administracion/cierres/{MES}/circular')
 assert 'Circular generada' in b and 'PRELIMINAR' not in b
 assert 'PRELIMINAR' not in enviados[-1]['html']

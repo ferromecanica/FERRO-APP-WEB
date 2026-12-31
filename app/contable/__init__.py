@@ -610,6 +610,9 @@ def cierre(mes):
             ahorro = f" Se apartaron {(c.ahorro or 0):,.0f} de ahorro.".replace(",", ".") if c.ahorro else ""
             flash(f"{mes_lindo(mes)} cerrado. Quedaron las liquidaciones de sueldo y el colchón "
                   f"de {(c.colchon or 0):,.0f} para el mes que viene.".replace(",", ".") + ahorro, "ok")
+            # Y la circular definitiva: tiene el mismo nombre que la preliminar, así que la reemplaza en Drive
+            if reporte.configurado():
+                _armar_circular(c, mes)
         else:
             c.estado = "Abierto"
             db.session.commit()
