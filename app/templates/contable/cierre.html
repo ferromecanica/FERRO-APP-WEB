@@ -141,7 +141,7 @@
       <div class="card-head seccion"><h2><i class="fa-solid fa-chart-pie"></i> Cómo se reparte</h2></div>
       <div class="card-body">
         {% if cerrado %}
-        {% if c.ahorro %}{{ plata('Ahorro', c.ahorro, 'sale antes que los sueldos y no vuelve') }}{% endif %}
+        {{ plata('Ahorro', c.ahorro or 0, 'sale antes que los sueldos y no vuelve') }}
         {{ plata('Sueldos', c.sueldos) }}
         {{ plata('Repago de capital', c.repago) }}
         {{ plata('Ganancia de socios', c.ganancia) }}

@@ -684,6 +684,15 @@ def circular(mes):
     return redirect(url_for(".cierre", mes=mes))
 
 
+def _ahorro_acumulado(c):
+    """Lo que hay ahorrado, para la circular. Con el mes abierto, el de este mes todavía no está anotado."""
+    saldos = _saldos_ahorro()
+    pesos = saldos["en_pesos"] + (0 if c.cerrado else (c.ahorro or 0))
+    if not pesos and not saldos["en_dolares"]:
+        return None
+    return {"pesos": pesos, "dolares": saldos["en_dolares"]}
+
+
 def _armar_circular(c, mes):
     """Arma la circular del mes y la deja en Drive. Avisa por flash cómo salió.
 
@@ -726,6 +735,7 @@ def _armar_circular(c, mes):
             "egresos": egresos, "socios": socios, "total_salarios": total_salarios,
             "incidencias": incidencias, "porcentajes": porcentajes,
             "historial": _historial(mes, socios),
+            "ahorro_acumulado": _ahorro_acumulado(c),
         })
         db.session.commit()
         flash("Circular generada en Drive." + ("" if c.cerrado else " Dice PRELIMINAR porque el mes está abierto."), "ok")

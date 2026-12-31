@@ -59,6 +59,24 @@ with app.app_context():
     assert calculo.numeros_del_mes(SIGUIENTE)['colchon_entrante'] == cierre.colchon
     assert not MovimientoContable.query.filter_by(tipo='Ahorro', mes_imputacion=SIGUIENTE).count()
 
+# ── El ahorro se ve: en la pantalla del cierre, en la lista de meses y en la circular ──
+b = B(c.get(f'/administracion/cierres/{MES}'))
+assert 'Ahorro' in b.split('Cómo se reparte')[1] and '$ 160.000' in b.split('Cómo se reparte')[1]
+b = B(c.get('/administracion/cierres'))
+assert '<th class="num hide-sm">Ahorro</th>' in b
+fila = b.split(f"/administracion/cierres/{MES}'")[1].split('</tr>')[0]
+assert 'data-titulo="Ahorro">$ 160.000' in fila, fila
+from app.services import drive, reporte
+enviados = []
+drive.llamar, _llamar = (lambda accion, **d: (enviados.append(d), {'ok': True, 'url': 'https://drive.google.com/x'})[1]), drive.llamar
+reporte.configurado, _cfg = (lambda: True), reporte.configurado
+assert 'Circular generada' in post(f'/administracion/cierres/{MES}/circular')
+html = enviados[-1]['html']
+seccion = html.split('6) Ahorro')[1].split('7) Salarios')[0]
+assert 'Ahorro del mes' in seccion and '$ 160.000' in seccion, seccion
+assert 'Ahorro acumulado en pesos' in seccion
+drive.llamar, reporte.configurado = _llamar, _cfg
+
 # ── El mes siguiente viene propuesto con el mismo ahorro ──
 b = B(c.get(f'/administracion/cierres/{SIGUIENTE}'))
 assert 'name="ahorro" id="ahorro"' in b and 'value="160.000' in b.split('name="ahorro" id="ahorro"')[1][:200]

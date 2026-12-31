@@ -11,9 +11,9 @@
   {% if filas %}
   <div class="table-wrap"><table class="tabla-densa lista-movil">
     <colgroup><col style="width:180px"><col style="width:110px"><col style="width:130px"><col style="width:130px">
-      <col style="width:130px"><col style="width:130px"><col style="width:130px"></colgroup>
+      <col style="width:130px"><col style="width:130px"><col style="width:130px"><col style="width:130px"></colgroup>
     <thead><tr><th class="izq">Mes</th><th class="centro">Estado</th><th class="num">Ingresos</th>
-      <th class="num">Egresos</th><th class="num">Resultado</th><th class="num hide-sm">Sueldos</th>
+      <th class="num">Egresos</th><th class="num">Resultado</th><th class="num hide-sm">Ahorro</th><th class="num hide-sm">Sueldos</th>
       <th class="num hide-sm">Colchón</th></tr></thead>
     <tbody>
     {% for f in filas %}
@@ -25,6 +25,7 @@
           <td class="num" data-titulo="Ingresos">{{ c.ingresos | pesos }}</td>
           <td class="num" data-titulo="Egresos">{{ c.egresos | pesos }}</td>
           <td class="num" data-titulo="Resultado"><strong>{{ c.resultado | pesos }}</strong></td>
+          <td class="num hide-sm" data-titulo="Ahorro">{{ (c.ahorro or 0) | pesos }}</td>
           <td class="num hide-sm" data-titulo="Sueldos">{{ c.sueldos | pesos }}</td>
           <td class="num hide-sm" data-titulo="Colchón">{{ c.colchon | pesos }}</td>
         {% else %}
@@ -32,9 +33,10 @@
           <td class="num muted" data-titulo="Egresos">{{ f.numeros.egresos | pesos }}</td>
           <td class="num muted" data-titulo="Resultado">{{ (f.numeros.ingresos - f.numeros.egresos + f.numeros.colchon_entrante) | pesos }}</td>
           {% if c %}{# borrador: lo que se lleva repartido hasta ahora #}
+          <td class="num hide-sm muted" data-titulo="Ahorro">{{ (c.ahorro or 0) | pesos }}</td>
           <td class="num hide-sm muted" data-titulo="Sueldos">{{ c.sueldos | pesos }}</td>
           <td class="num hide-sm muted" data-titulo="Colchón">{{ c.colchon | pesos }}</td>
-          {% else %}<td class="num hide-sm muted">—</td><td class="num hide-sm muted">—</td>{% endif %}
+          {% else %}<td class="num hide-sm muted">—</td><td class="num hide-sm muted">—</td><td class="num hide-sm muted">—</td>{% endif %}
         {% endif %}
       </tr>
     {% endfor %}

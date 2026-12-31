@@ -112,12 +112,21 @@
         </tbody>
       </table>
 
-      {% if c.ahorro %}
-      <p style="margin:8px 0 0"><strong>Ahorro del mes:</strong> {{ c.ahorro | pesos }}
-        <span style="color:#777">(se aparta antes de los salarios y no vuelve el mes siguiente)</span></p>
-      {% endif %}
+      <h3>6) Ahorro</h3>
+      <table class="chica">
+        <tbody>
+          <tr class="total"><td>Ahorro del mes</td><td class="num">{{ (c.ahorro or 0) | pesos }}</td></tr>
+          {% if ahorro_acumulado %}
+          <tr><td>Ahorro acumulado en pesos{{ '' if c.cerrado else ' (con el de este mes)' }}</td>
+            <td class="num">{{ ahorro_acumulado.pesos | pesos }}</td></tr>
+          {% if ahorro_acumulado.dolares %}<tr><td>Ahorro acumulado en dólares</td>
+            <td class="num">USD {{ ahorro_acumulado.dolares | numero(2) }}</td></tr>{% endif %}
+          {% endif %}
+        </tbody>
+      </table>
+      <p style="margin:4px 0 0;color:#777;font-size:9px;text-align:right">Se aparta antes de los salarios y no vuelve el mes siguiente.</p>
 
-      <h3>6) Salarios</h3>
+      <h3>7) Salarios</h3>
       <p style="margin:6px 0 4px"><strong>a) Salarios vigentes</strong></p>
       <table class="salarios" style="width:auto">
         <tbody>
@@ -198,7 +207,7 @@
       {% endif %}
 
       {% if c.observaciones %}
-      <h3>7) Observaciones finales</h3>
+      <h3>8) Observaciones finales</h3>
       <ul class="observaciones">
         {% for linea in c.observaciones.splitlines() if linea.strip() %}
           <li>{{ linea.strip().lstrip('- ') }}</li>
