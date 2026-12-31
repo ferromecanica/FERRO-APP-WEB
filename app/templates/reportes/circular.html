@@ -152,6 +152,26 @@
         </tbody>
       </table>
 
+      {# Lo que termina cobrando cada uno, sumando todo, para no tener que ir a la app #}
+      <p style="margin:12px 0 4px"><strong>Total a cobrar por socio</strong></p>
+      <table class="chica">
+        <thead><tr><th></th><th class="num">Sueldo</th>
+          {% if c.repago %}<th class="num">Repago</th>{% endif %}
+          {% if c.ganancia %}<th class="num">Ganancia</th>{% endif %}<th class="num">Total</th></tr></thead>
+        <tbody>
+        {% for fila in c.socios %}
+          <tr><td>{{ fila.socio.nombre }}</td><td class="num">{{ fila.sueldo | pesos }}</td>
+            {% if c.repago %}<td class="num">{{ fila.repago | pesos }}</td>{% endif %}
+            {% if c.ganancia %}<td class="num">{{ fila.ganancia | pesos }}</td>{% endif %}
+            <td class="num"><strong>{{ fila.total | pesos }}</strong></td></tr>
+        {% endfor %}
+          <tr class="total"><td>Total</td><td class="num">{{ c.sueldos | pesos }}</td>
+            {% if c.repago %}<td class="num">{{ c.repago | pesos }}</td>{% endif %}
+            {% if c.ganancia %}<td class="num">{{ c.ganancia | pesos }}</td>{% endif %}
+            <td class="num">{{ (c.sueldos + (c.repago or 0) + (c.ganancia or 0)) | pesos }}</td></tr>
+        </tbody>
+      </table>
+
       {% if historial %}
       <p style="margin:12px 0 4px" class="historial">Lo cobrado en los meses anteriores</p>
       <table class="chica" style="width:auto">

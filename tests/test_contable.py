@@ -134,13 +134,25 @@ with app.app_context():
     uno_id = uno.id
 assert 'no se borra desde acá' in post(f'/administracion/{uno_id}/eliminar')
 
-# ── reabrir: se borra lo generado ──
-b = post(f'/administracion/cierres/{MES}', {'accion': 'reabrir'})
-assert 'abierto de nuevo' in b
+# ── reabrir: se borra lo generado, pero el reparto queda como borrador ──
 with app.app_context():
-    assert CierreMensual.query.filter_by(mes=MES).first() is None
+    cerrado = CierreMensual.query.filter_by(mes=MES).one()
+    como_estaba = (cerrado.colchon, cerrado.ahorro, cerrado.pct_repago, cerrado.pct_ganancia,
+                   {f.socio_id: (f.sueldo, f.repago, f.ganancia) for f in cerrado.socios})
+b = post(f'/administracion/cierres/{MES}', {'accion': 'reabrir'})
+assert 'abierto de nuevo' in b and 'quedó como borrador' in b
+with app.app_context():
+    borrador = CierreMensual.query.filter_by(mes=MES).one()
+    assert not borrador.cerrado and borrador.estado == 'Abierto'
+    assert (borrador.colchon, borrador.ahorro, borrador.pct_repago, borrador.pct_ganancia,
+            {f.socio_id: (f.sueldo, f.repago, f.ganancia) for f in borrador.socios}) == como_estaba
+    assert not borrador.movimientos and not borrador.devoluciones
     assert MovimientoContable.query.filter_by(tipo='Colchón', mes_imputacion='2026-09').count() == 0
     assert AporteCapital.query.filter(AporteCapital.tipo == 'Devolución de Capital').count() == 0
+# al volver a entrar está todo repartido como antes de reabrir (no aparece plata «sin repartir»)
+b = B(c.get(f'/administracion/cierres/{MES}'))
+assert 'class="saldo-reparto ok"' in b, 'al reabrir, la cuenta tiene que seguir en cero'
+assert 'Cerrar el mes' in b
 
 # ── sin deuda de capital, el reparto es 0 / 50 / 50 ──
 with app.app_context():
@@ -262,6 +274,16 @@ for etiqueta, resultado, sueldo in [('Jul 2026', '4.000.000', '400.000'),
     assert resultado in html and sueldo in html, f'faltan los números de {etiqueta}'
 assert 'Abr 2026' not in html, 'tiene que traer 3 meses, no más'
 assert 'Lo cobrado en los meses anteriores' in html
+# Lo que termina cobrando cada socio (sueldo + repago + ganancia), sin tener que ir a la app
+assert 'Total a cobrar por socio' in html
+tabla = html.split('Total a cobrar por socio')[1].split('</table>')[0]
+with app.app_context():
+    pesos = app.jinja_env.filters['pesos']
+    cc = CierreMensual.query.filter_by(mes=MES).one()
+    for fila in cc.socios:
+        renglon = tabla.split(fila.socio.nombre)[1].split('</tr>')[0]
+        assert pesos(fila.total) in renglon, (fila.socio.nombre, renglon)
+    assert pesos(cc.sueldos + (cc.repago or 0) + (cc.ganancia or 0)) in tabla.split('class="total"')[1]
 # Cada socio con su fila de sueldos viejos
 with app.app_context():
     for s in Socio.query.all():

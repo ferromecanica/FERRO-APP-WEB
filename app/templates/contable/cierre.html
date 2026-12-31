@@ -152,17 +152,17 @@
         <div class="linea-cuenta"><span>Resultado operativo</span><span class="num">{{ p.disponible | pesos }}</span></div>
         <div class="linea-cuenta"><span>− Ahorro</span><span class="num" id="r-ahorro">{{ p.ahorro | pesos }}</span></div>
         <div class="linea-cuenta"><span>− Colchón</span><span class="num" id="r-colchon">{{ p.colchon | pesos }}</span></div>
-        <div class="linea-cuenta"><span>− Sueldos</span><span class="num" id="r-sueldos">{{ p.sueldos | pesos }}</span></div>
+        <div class="linea-cuenta"><span>− Sueldos</span><span class="num" id="r-sueldos">{{ cuenta.sueldo | pesos }}</span></div>
         <div class="linea-cuenta"><span>− Repago de capital
             <input name="pct_repago" inputmode="decimal" class="pct" value="{{ (p.porcentajes.repago * 100) | numero(0) }}"> %</span>
-          <span class="num" id="r-repago">{{ p.repago | pesos }}</span></div>
+          <span class="num" id="r-repago">{{ cuenta.repago | pesos }}</span></div>
         <div class="linea-cuenta"><span>− Ganancia de socios
             <input name="pct_ganancia" inputmode="decimal" class="pct" value="{{ (p.porcentajes.ganancia * 100) | numero(0) }}"> %</span>
-          <span class="num" id="r-ganancia">{{ p.ganancia | pesos }}</span></div>
+          <span class="num" id="r-ganancia">{{ cuenta.ganancia | pesos }}</span></div>
         <p class="muted small" style="margin:4px 0 0">Los % son de lo que sobra después de los sueldos
           (<span id="r-remanente">{{ p.remanente | pesos }}</span>).</p>
 
-        {% set falta = p.sin_repartir %}
+        {% set falta = cuenta.sin_repartir %}
         <div class="saldo-reparto {{ 'ok' if falta | abs < 1 else ('sobra' if falta > 0 else 'pasa') }}" id="saldo">
           <div class="saldo-titulo" id="saldo-titulo">{{ 'Repartiste todo' if falta | abs < 1 else ('Sin repartir' if falta > 0 else 'Te pasaste') }}</div>
           <div class="saldo-numero" id="saldo-numero">{{ falta | abs | pesos }}</div>

@@ -533,10 +533,13 @@ def cierre(mes):
                 flash("No se puede reabrir: con el ahorro de este mes ya se compraron dólares. "
                       "Borrá primero esa compra en Administración → Ahorro.", "error")
                 return redirect(url_for(".cierre", mes=mes))
+            # Se borra lo que generó el cierre, pero el reparto queda como borrador (ahorro,
+            # colchón, porcentajes, sueldos…): si no, al volver todo aparecía «sin repartir»
             calculo.limpiar_generado(guardado)
-            db.session.delete(guardado)
+            guardado.estado = "Abierto"
             db.session.commit()
-            flash(f"{mes_lindo(mes)} quedó abierto de nuevo: se borraron los sueldos y el colchón que había generado.", "ok")
+            flash(f"{mes_lindo(mes)} quedó abierto de nuevo: se borraron los sueldos y el colchón que había generado. "
+                  "El reparto quedó como borrador, como lo tenías.", "ok")
             return redirect(url_for(".cierre", mes=mes))
 
         pct_repago = numero_ar(request.form.get("pct_repago"))
@@ -639,7 +642,12 @@ def cierre(mes):
                   "ganancia": (por_socio[s.id].ganancia if s.id in por_socio else 0)} for s in socios]
     else:
         filas = propuesta["reparto"]
-    return render_template("contable/cierre.html", mes=mes, c=guardado, p=propuesta, filas=filas,
+    # La cuenta del panel sale de lo que se muestra en la tabla (un borrador a mano
+    # tiene sus propios números, no los de la propuesta)
+    cuenta = {k: sum(f[k] or 0 for f in filas) for k in ("sueldo", "repago", "ganancia")}
+    cuenta["sin_repartir"] = round(propuesta["disponible"] - propuesta["ahorro"] - propuesta["colchon"]
+                                   - cuenta["sueldo"] - cuenta["repago"] - cuenta["ganancia"], 2)
+    return render_template("contable/cierre.html", mes=mes, c=guardado, p=propuesta, filas=filas, cuenta=cuenta,
                            socios=socios, hoy=date.today(), siguiente=calculo.mes_siguiente(mes),
                            reportes_configurados=reporte.configurado())
 
