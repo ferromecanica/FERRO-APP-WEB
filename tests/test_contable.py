@@ -197,6 +197,21 @@ with app.app_context():
 b = B(c.get(f'/administracion/cierres/{MES}'))
 assert 'value="10"' in b and 'value="20"' in b, 'no recordó los porcentajes'
 
+# ── con un borrador guardado, entra una venta nueva: la lista de meses muestra la cuenta al día ──
+with app.app_context():
+    antes = calculo.numeros_del_mes(MES)['ingresos']
+    nuevo = MovimientoContable(fecha=date(2026, 8, 30), tipo='Ingreso', mes_imputacion=MES, total=123457,
+                               cobrado=True, concepto='Venta que entró después del borrador')
+    db.session.add(nuevo); db.session.commit()
+    nuevo_id = nuevo.id
+    pesos = app.jinja_env.filters['pesos']
+    assert CierreMensual.query.filter_by(mes=MES).one().ingresos == antes, 'el borrador tiene los números viejos'
+b = B(c.get('/administracion/cierres'))
+fila = b.split(f"/administracion/cierres/{MES}'")[1].split('</tr>')[0]
+assert pesos(antes + 123457) in fila, ('la lista mostró los ingresos del borrador, no los de ahora', fila)
+with app.app_context():
+    db.session.delete(db.session.get(MovimientoContable, nuevo_id)); db.session.commit()
+
 # ── la circular para el equipo ──
 from app.services import drive, reporte
 enviados = []

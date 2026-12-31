@@ -509,7 +509,10 @@ def cierres():
     filas = []
     for mes in meses:
         c = cerrados.get(mes)
-        filas.append({"mes": mes, "cierre": c, "numeros": calculo.numeros_del_mes(mes) if c is None else None})
+        # Un mes abierto (aunque tenga borrador) muestra la cuenta al día: el borrador
+        # guarda los números del momento en que se guardó y después entran más ventas
+        filas.append({"mes": mes, "cierre": c,
+                      "numeros": calculo.numeros_del_mes(mes) if c is None or not c.cerrado else None})
     return render_template("contable/cierres.html", filas=filas)
 
 

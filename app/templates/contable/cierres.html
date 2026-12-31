@@ -21,7 +21,7 @@
       <tr class="clickable" onclick="location='{{ url_for('contable.cierre', mes=f.mes) }}'">
         <td class="izq destacado">{{ f.mes | mes_imputacion | capitalize }}</td>
         <td class="centro">{{ badge('Finalizada' if c and c.cerrado else 'Pendiente') if c else badge('Borrador') }}</td>
-        {% if c %}
+        {% if c and c.cerrado %}
           <td class="num" data-titulo="Ingresos">{{ c.ingresos | pesos }}</td>
           <td class="num" data-titulo="Egresos">{{ c.egresos | pesos }}</td>
           <td class="num" data-titulo="Resultado"><strong>{{ c.resultado | pesos }}</strong></td>
@@ -31,7 +31,10 @@
           <td class="num muted" data-titulo="Ingresos">{{ f.numeros.ingresos | pesos }}</td>
           <td class="num muted" data-titulo="Egresos">{{ f.numeros.egresos | pesos }}</td>
           <td class="num muted" data-titulo="Resultado">{{ (f.numeros.ingresos - f.numeros.egresos + f.numeros.colchon_entrante) | pesos }}</td>
-          <td class="num hide-sm muted">—</td><td class="num hide-sm muted">—</td>
+          {% if c %}{# borrador: lo que se lleva repartido hasta ahora #}
+          <td class="num hide-sm muted" data-titulo="Sueldos">{{ c.sueldos | pesos }}</td>
+          <td class="num hide-sm muted" data-titulo="Colchón">{{ c.colchon | pesos }}</td>
+          {% else %}<td class="num hide-sm muted">—</td><td class="num hide-sm muted">—</td>{% endif %}
         {% endif %}
       </tr>
     {% endfor %}
